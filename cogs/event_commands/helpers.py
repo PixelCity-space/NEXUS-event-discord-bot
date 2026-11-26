@@ -1,9 +1,12 @@
-from typing import Optional
+
 import discord
+
 import database
+from cogs.event_ui import StatusChoiceView
+from services.event_service import resolve_target_events, update_event_time_parsed
 from utils.auth import is_admin
 from utils.i18n import t
-from services.event_service import resolve_target_events, update_event_time_parsed
+
 
 async def handle_status_change(
     bot: discord.Client, 
@@ -11,8 +14,8 @@ async def handle_status_change(
     event_id: str, 
     status: str, 
     notify_type: str, 
-    occurrence: Optional[int] = None, 
-    new_time: Optional[str] = None
+    occurrence: int | None = None, 
+    new_time: str | None = None
 ) -> None:
     """Handles status changes (cancelled, postponed, active) with series confirmation handling."""
     if not await is_admin(interaction):
@@ -42,7 +45,6 @@ async def handle_status_change(
         if db_event.get("config_name") and db_event["config_name"] != "manual" else []
     )
     if len(series_events) > 1 and not occurrence:
-        from cogs.event_ui import StatusChoiceView
         msg = t("MSG_SERIES_STATUS_CONFIRM", guild_id=interaction.guild_id, status=status)
         view = StatusChoiceView(bot, target_event_id, db_event, series_events, status, notify_type)
         await interaction.followup.send(msg, view=view, ephemeral=True)

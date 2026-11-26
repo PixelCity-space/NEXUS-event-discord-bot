@@ -10,6 +10,7 @@ from cogs.emoji_wizard import ConfirmDeleteView, EmojiWizardView, TemplateChoice
 from cogs.event_commands.cogs.admin_cog import AdminCommands, ConfirmResetView
 from cogs.event_commands.cogs.draft_cog import DraftCommands
 from cogs.event_commands.cogs.event_cog import EventCommands
+from cogs.event_commands.cogs.system_cog import SystemCommands
 from cogs.event_commands.views.history import EventHistoryView
 from cogs.event_commands.views.my_events import MyEventsView
 from cogs.master_commands import MasterCommands
@@ -260,40 +261,40 @@ async def test_message_wizard_and_master_commands(mock_bot, mock_interaction):
 
 @pytest.mark.asyncio
 async def test_sync_and_clear_commands_permissions(mock_bot):
-    event_cog = EventCommands(mock_bot)
+    sys_cog = SystemCommands(mock_bot)
     ctx = MagicMock(spec=commands.Context)
     ctx.guild = MagicMock()
     ctx.guild.id = 12345
     ctx.send = AsyncMock()
 
     # 1. Non-owner attempting !clear_commands -> rejected
-    with patch("cogs.event_commands.cogs.event_cog.is_owner", new_callable=AsyncMock) as mock_owner:
+    with patch("cogs.event_commands.cogs.system_cog.is_owner", new_callable=AsyncMock) as mock_owner:
         mock_owner.return_value = False
-        await event_cog.clear_commands_prefix.callback(event_cog, ctx)
+        await sys_cog.clear_commands_prefix.callback(sys_cog, ctx)
         ctx.send.assert_called()
         mock_bot.tree.clear_commands.assert_not_called()
 
     # 2. Owner executing !clear_commands -> succeeds
     ctx.send.reset_mock()
-    with patch("cogs.event_commands.cogs.event_cog.is_owner", new_callable=AsyncMock) as mock_owner:
+    with patch("cogs.event_commands.cogs.system_cog.is_owner", new_callable=AsyncMock) as mock_owner:
         mock_owner.return_value = True
         mock_bot.tree.sync = AsyncMock(return_value=[])
-        await event_cog.clear_commands_prefix.callback(event_cog, ctx)
+        await sys_cog.clear_commands_prefix.callback(sys_cog, ctx)
         mock_bot.tree.clear_commands.assert_called()
 
     # 3. Non-owner attempting !sync global -> rejected
     ctx.send.reset_mock()
     mock_bot.tree.sync.reset_mock()
-    with patch("cogs.event_commands.cogs.event_cog.is_owner", new_callable=AsyncMock) as mock_owner:
+    with patch("cogs.event_commands.cogs.system_cog.is_owner", new_callable=AsyncMock) as mock_owner:
         mock_owner.return_value = False
-        await event_cog.sync_prefix.callback(event_cog, ctx, spec="global")
+        await sys_cog.sync_prefix.callback(sys_cog, ctx, spec="global")
         mock_bot.tree.sync.assert_not_called()
 
     # 4. Owner executing !sync global -> succeeds
     ctx.send.reset_mock()
-    with patch("cogs.event_commands.cogs.event_cog.is_owner", new_callable=AsyncMock) as mock_owner:
+    with patch("cogs.event_commands.cogs.system_cog.is_owner", new_callable=AsyncMock) as mock_owner:
         mock_owner.return_value = True
         mock_bot.tree.sync = AsyncMock(return_value=[MagicMock(), MagicMock()])
-        await event_cog.sync_prefix.callback(event_cog, ctx, spec="global")
+        await sys_cog.sync_prefix.callback(sys_cog, ctx, spec="global")
         mock_bot.tree.sync.assert_called_once_with()
 

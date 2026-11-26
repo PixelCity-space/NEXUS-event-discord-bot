@@ -1,25 +1,25 @@
 from .helpers import resolve_channel
-from .state import WizardState
-from .views import WizardStartView, EventWizardView
 from .modals import (
-    SingleEventModal,
-    Step1Modal,
-    SingleEventSupplementaryModal,
-    Step2Modal,
-    Step3Modal,
     AdvancedSettingsModal,
-    RoleLimitsModal,
-    RsvpRolesModal,
+    ColorModal,
+    CreatorModal,
     NotificationSettingsModal,
     ReminderMessagesModal,
     ReminderOffsetModal,
-    CreatorModal,
-    ColorModal,
+    RoleLimitsModal,
+    RsvpRolesModal,
+    SingleEventModal,
+    SingleEventSupplementaryModal,
+    Step1Modal,
+    Step2Modal,
+    Step3Modal,
 )
+from .state import WizardState
+from .views import EventWizardView, WizardStartView
+
 
 async def setup(bot):
     """Discord.py extension entry point."""
-    pass
 
 __all__ = [
     "setup",

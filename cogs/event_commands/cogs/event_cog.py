@@ -1,30 +1,30 @@
 import discord
-from discord.ext import commands
 from discord import app_commands
+from discord.ext import commands
+
 import database
-from utils.auth import is_admin, is_master, is_owner
-from utils.i18n import t, load_guild_translations
-from utils.logger import log
-from utils.config import config
-from utils.enums import EventStatus
+from cogs.event_ui.actions.card_actions import determine_wizard_type
+from cogs.event_wizard import EventWizardView, WizardStartView
 from services.event_service import (
+    remove_events_with_cleanup,
     resolve_target_events,
     search_events_autocomplete,
-    remove_events_with_cleanup,
 )
 from services.export_service import (
-    generate_events_csv,
-    generate_rsvps_csv,
     create_csv_discord_file,
+    generate_events_csv,
     generate_future_events_ics_file,
+    generate_rsvps_csv,
 )
-from cogs.event_wizard import WizardStartView, EventWizardView
-from ..helpers import handle_status_change
-from ..views.my_events import MyEventsView
-from ..views.history import EventHistoryView
-from ..views.help import HelpView
+from utils.auth import is_admin
+from utils.enums import EventStatus
+from utils.i18n import load_guild_translations, t
+from utils.logger import log
 
-SUFFIX = config.command_suffix
+from ..helpers import handle_status_change
+from ..views.history import EventHistoryView
+from ..views.my_events import MyEventsView
+
 
 class EventCommands(commands.Cog, name="EventCommands"):
     """Cog for general event management commands."""
@@ -80,14 +80,14 @@ class EventCommands(commands.Cog, name="EventCommands"):
         event_id="The short ID or series name of the event to edit",
         occurrence="Optional: which occurrence number of a series to edit (1, 2, 3...)"
     )
-    async def edit_event(self, interaction: discord.Interaction, event_id: str, occurrence: int = None):
+    async def edit_event(self, interaction: discord.Interaction, event_id: str, occurrence: int | None = None):
         await interaction.response.defer(ephemeral=True)
         guild_id = interaction.guild_id
         await load_guild_translations(guild_id)
         
         if not await is_admin(interaction):
             await interaction.followup.send(t("ERR_ADMIN_ONLY", guild_id=guild_id), ephemeral=True)
-            return
+            return None
             
         db_event, matched_events, bulk_ids = await resolve_target_events(event_id, interaction.guild_id, occurrence)
 
@@ -100,14 +100,10 @@ class EventCommands(commands.Cog, name="EventCommands"):
             await interaction.followup.send(
                 t("ERR_EV_NOT_FOUND", guild_id=guild_id), ephemeral=True
             )
-            return
+            return None
 
         try:
-            config_name = db_event.get("config_name")
-            if db_event.get("lobby_mode"):
-                wtype = "lobby"
-            else:
-                wtype = "single" if not config_name or config_name == "manual" else "series"
+            wtype = determine_wizard_type(db_event)
             view = EventWizardView(
                 self.bot, interaction.user.id, existing_data=db_event, is_edit=True, 
                 guild_id=interaction.guild_id, bulk_ids=bulk_ids, wizard_type=wtype
@@ -117,15 +113,18 @@ class EventCommands(commands.Cog, name="EventCommands"):
             log.error(f"Error starting edit wizard: {e}")
             await interaction.followup.send(f"{t('ERR_CRITICAL_EDIT', guild_id=interaction.guild_id)}: `{e}`", ephemeral=True)
 
+    async def _fetch_event_choices(self, interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        return await search_events_autocomplete(interaction.guild_id, current)
+
     @edit_event.autocomplete("event_id")
     async def edit_event_autocomplete(self, interaction: discord.Interaction, current: str):
-        return await search_events_autocomplete(interaction.guild_id, current)
+        return await self._fetch_event_choices(interaction, current)
 
     @event_group.command(name="list", description="Show all active events")
     async def list_events(self, interaction: discord.Interaction):
         if not await is_admin(interaction):
             await interaction.response.send_message(t("ERR_ADMIN_ONLY"), ephemeral=True)
-            return
+            return None
 
         events = await database.get_active_events(interaction.guild_id)
         if not events: 
@@ -140,17 +139,18 @@ class EventCommands(commands.Cog, name="EventCommands"):
             else:
                 text += f"- `{ev['event_id']}`: {title} ({t('LBL_LOBBY_LIST_NO_START', guild_id=interaction.guild_id)})\n"
         await interaction.response.send_message(text, ephemeral=True)
+        return None
 
     @event_group.command(name="cancel", description="Mark an event as CANCELLED")
-    async def cancel_event(self, interaction: discord.Interaction, event_id: str, notify: str = "none", occurrence: int = None):
+    async def cancel_event(self, interaction: discord.Interaction, event_id: str, notify: str = "none", occurrence: int | None = None):
         await handle_status_change(self.bot, interaction, event_id, EventStatus.CANCELLED, notify, occurrence)
 
     @event_group.command(name="postpone", description="Mark an event as POSTPONED")
-    async def postpone_event(self, interaction: discord.Interaction, event_id: str, new_time: str = None, notify: str = "none", occurrence: int = None):
+    async def postpone_event(self, interaction: discord.Interaction, event_id: str, new_time: str | None = None, notify: str = "none", occurrence: int | None = None):
         await handle_status_change(self.bot, interaction, event_id, EventStatus.POSTPONED, notify, occurrence, new_time)
 
     @event_group.command(name="activate", description="Set a cancelled/postponed event back to ACTIVE")
-    async def activate_event(self, interaction: discord.Interaction, event_id: str, occurrence: int = None):
+    async def activate_event(self, interaction: discord.Interaction, event_id: str, occurrence: int | None = None):
         await handle_status_change(self.bot, interaction, event_id, EventStatus.ACTIVE, "none", occurrence)
 
     @event_group.command(name="sheets", description="Export all event data to CSV for Google Sheets")
@@ -232,6 +232,7 @@ class EventCommands(commands.Cog, name="EventCommands"):
             
         await database.update_event_status(event_id, EventStatus.CLOSED)
         await interaction.response.send_message(t("MSG_EVENT_CLOSED", guild_id=interaction.guild_id, event_id=event_id), ephemeral=True)
+        return None
 
     @event_end.autocomplete("event_id")
     async def end_autocomplete(self, interaction: discord.Interaction, current: str):
@@ -264,7 +265,7 @@ class EventCommands(commands.Cog, name="EventCommands"):
     @postpone_event.autocomplete("event_id")
     @activate_event.autocomplete("event_id")
     async def status_autocomplete(self, interaction: discord.Interaction, current: str):
-        return await self.edit_event_autocomplete(interaction, current)
+        return await self._fetch_event_choices(interaction, current)
 
     @event_group.command(name="remove", description="Delete an active event message")
     async def remove_event(self, interaction: discord.Interaction, event_id: str):
@@ -281,59 +282,8 @@ class EventCommands(commands.Cog, name="EventCommands"):
         await interaction.response.defer(ephemeral=True)
         await remove_events_with_cleanup(self.bot, target_events, interaction.guild, actor=interaction.user)
         await interaction.followup.send(t("MSG_EVENT_REMOVED", guild_id=interaction.guild_id), ephemeral=True)
+        return None
 
     @remove_event.autocomplete("event_id")
     async def remove_event_autocomplete(self, interaction: discord.Interaction, current: str):
-        return await self.edit_event_autocomplete(interaction, current)
-
-    # Prefix Synchronization Commands
-    @commands.command(name="sync", aliases=["sync_nexus"])
-    @commands.guild_only()
-    async def sync_prefix(self, ctx: commands.Context, spec: str | None = None):
-        if spec in ("global", "copy"):
-            if not await is_owner(ctx):
-                return await ctx.send(t("ERR_ADMIN_ONLY", guild_id=ctx.guild.id))
-        else:
-            if not (await is_master(ctx) or await is_admin(ctx)):
-                return await ctx.send(t("ERR_ADMIN_ONLY", guild_id=ctx.guild.id))
-        
-        await ctx.send(t("SYNC_START", guild_id=ctx.guild.id))
-        try:
-            if spec == "global":
-                synced = await self.bot.tree.sync()
-                await ctx.send(t("SYNC_GLOBAL_OK", guild_id=ctx.guild.id).replace("{count}", str(len(synced))))
-            elif spec == "copy":
-                self.bot.tree.copy_global_to(guild=ctx.guild)
-                synced = await self.bot.tree.sync(guild=ctx.guild)
-                await ctx.send(t("SYNC_COPY_OK", guild_id=ctx.guild.id).replace("{count}", str(len(synced))))
-            else:
-                synced = await self.bot.tree.sync(guild=ctx.guild)
-                await ctx.send(t("SYNC_GUILD_OK", guild_id=ctx.guild.id).replace("{count}", str(len(synced))))
-        except Exception as e:
-            await ctx.send(t("SYNC_FAILED", guild_id=ctx.guild.id).replace("{e}", str(e)))
-
-    @commands.command(name="clear_commands", aliases=["clear_commands_nexus"])
-    @commands.guild_only()
-    async def clear_commands_prefix(self, ctx: commands.Context):
-        # Destructive global action: strictly restricted to Bot Owner
-        if not await is_owner(ctx):
-            return await ctx.send(t("ERR_ADMIN_ONLY", guild_id=ctx.guild.id))
-        
-        await ctx.send(t("SYNC_CLEAR_START", guild_id=ctx.guild.id))
-        try:
-            self.bot.tree.clear_commands(guild=None)
-            await self.bot.tree.sync(guild=None)
-            self.bot.tree.clear_commands(guild=ctx.guild)
-            await self.bot.tree.sync(guild=ctx.guild)
-            await ctx.send(t("SYNC_CLEAR_SUCCESS", guild_id=ctx.guild.id).replace("{suffix}", SUFFIX))
-        except Exception as e:
-            await ctx.send(t("SYNC_FAILED", guild_id=ctx.guild.id).replace("{e}", str(e)))
-
-    @app_commands.command(name="help", description="Show a guide to all bot commands and features")
-    async def show_help(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True)
-        await load_guild_translations(interaction.guild_id)
-        
-        view = HelpView(self.bot, interaction.guild_id)
-        await view.build()
-        await interaction.followup.send(view=view, ephemeral=True)
+        return await self._fetch_event_choices(interaction, current)

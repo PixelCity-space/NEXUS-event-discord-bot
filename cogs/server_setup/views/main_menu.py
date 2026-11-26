@@ -1,17 +1,19 @@
 import discord
 from discord import ui
+
 import database
+from utils.emoji_utils import make_button, to_emoji
 from utils.emojis import GLOBE
 from utils.i18n import t
-from utils.emoji_utils import to_emoji, make_button
+
 from ..base_view import BaseSetupView
 from ..config_schema import ServerSettings
 from ..ui_builder import (
-    create_setting_modal_button,
     create_color_dropdown,
+    create_setting_modal_button,
 )
-
 from .registry import register_view
+
 
 @register_view("main")
 class ServerSetupView(BaseSetupView):
@@ -26,24 +28,24 @@ class ServerSetupView(BaseSetupView):
             label=t("BTN_GENERAL", guild_id=self.guild_id), 
             style=discord.ButtonStyle.secondary
         )
-        async def general_cb(it: discord.Interaction):
-            await self.navigate_to("general", it)
+        async def general_cb(cb_interaction: discord.Interaction):
+            await self.navigate_to("general", cb_interaction)
         general_btn.callback = general_cb
 
         reminder_btn = make_button(
             label=t("BTN_REMINDERS", guild_id=self.guild_id), 
             style=discord.ButtonStyle.secondary
         )
-        async def reminder_cb(it: discord.Interaction):
-            await self.navigate_to("reminders", it)
+        async def reminder_cb(cb_interaction: discord.Interaction):
+            await self.navigate_to("reminders", cb_interaction)
         reminder_btn.callback = reminder_cb
 
         defaults_btn = make_button(
             label=t("BTN_EVENT_DEFAULTS", guild_id=self.guild_id), 
             style=discord.ButtonStyle.secondary
         )
-        async def defaults_cb(it: discord.Interaction):
-            await self.navigate_to("event_defaults", it)
+        async def defaults_cb(cb_interaction: discord.Interaction):
+            await self.navigate_to("event_defaults", cb_interaction)
         defaults_btn.callback = defaults_cb
 
         # 2. Timezone Modal Button

@@ -1,8 +1,11 @@
 from typing import Any
+
 import discord
 from discord import ui
+
 import database
-from utils.i18n import t, load_guild_translations
+from utils.i18n import load_guild_translations, t
+
 
 class MessageEditModal(ui.Modal):
     """Modal to edit custom translation overrides for a specific language key."""

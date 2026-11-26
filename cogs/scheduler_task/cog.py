@@ -1,14 +1,18 @@
 import asyncio
 import time
+from typing import override
+
 from discord.ext import commands, tasks
+
 import database
 from utils.logger import log
+
 from .jobs import (
+    check_role_cleanup,
+    handle_event_completion,
     handle_lobby_expiry,
     handle_reminders,
-    check_role_cleanup,
     handle_reposting,
-    handle_event_completion,
 )
 
 # Max concurrent event workers to avoid overwhelming Discord API or connection pool
@@ -22,7 +26,8 @@ class SchedulerTask(commands.Cog):
         self.bot = bot
         self.check_events.start()
 
-    def cog_unload(self):
+    @override
+    async def cog_unload(self) -> None:
         self.check_events.cancel()
 
     async def _process_event_jobs(

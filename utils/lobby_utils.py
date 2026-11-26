@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence, Union
+from collections.abc import Sequence
+from typing import Any
 
 from utils.extra_data import parse_extra_data
 
 
-def positive_status_ids(active_set: dict) -> List[str]:
+def positive_status_ids(active_set: dict) -> list[str]:
     if active_set.get("positive"):
         return list(active_set["positive"])
     cnt = active_set.get("positive_count")
@@ -19,8 +20,8 @@ def positive_status_ids(active_set: dict) -> List[str]:
 def effective_lobby_capacity(
     max_accepted: int,
     active_set: dict,
-    role_limits: Optional[Dict[str, Any]] = None,
-) -> Optional[int]:
+    role_limits: dict[str, Any] | None = None,
+) -> int | None:
     role_limits = role_limits or {}
     ma = int(max_accepted or 0)
     if ma > 0:
@@ -46,7 +47,7 @@ def effective_lobby_capacity(
     return total if total > 0 else None
 
 
-def role_limits_from_extra(extra_data: Union[str, dict, None]) -> Dict[str, Any]:
+def role_limits_from_extra(extra_data: str | dict | None) -> dict[str, Any]:
     """Extracts role limits dictionary from extra_data using EventExtraData DTO."""
     return parse_extra_data(extra_data).role_limits
 

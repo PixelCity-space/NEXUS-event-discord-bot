@@ -1,31 +1,33 @@
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Any, Optional
+
 from database import DEFAULT_TIMEZONE
+
 
 @dataclass
 class SettingDefinition:
     key: str
-    default: Any
-    validator: Optional[Callable[[str], tuple[bool, Optional[str]]]] = None
+    default: str
+    validator: Callable[[str], tuple[bool, str | None]] | None = None
     requires_reload: bool = False
     description: str = ""
 
-def validate_positive_int(val: str) -> tuple[bool, Optional[str]]:
+def validate_positive_int(val: str) -> tuple[bool, str | None]:
     """Validate that the given value is a non-negative integer."""
     cleaned = val.strip()
     if cleaned.isdigit() and int(cleaned) >= 0:
         return True, None
     return False, "Only positive integers or 0 are allowed!"
 
-def validate_hex_color(val: str) -> tuple[bool, Optional[str]]:
+def validate_hex_color(val: str) -> tuple[bool, str | None]:
     """Validate hexadecimal color format (e.g. 0x40C4FF or #40C4FF)."""
     cleaned = val.strip().replace("#", "").replace("0x", "").replace("0X", "")
     if re.fullmatch(r"^[0-9a-fA-F]{6}$", cleaned):
         return True, None
     return False, "Invalid color format! Use a 6-digit hex code (e.g. 0x40C4FF or #40C4FF)."
 
-def validate_offset_list(val: str) -> tuple[bool, Optional[str]]:
+def validate_offset_list(val: str) -> tuple[bool, str | None]:
     """Validate reminder offset list format (e.g. 15m, 1h, 1d, etc.)."""
     cleaned = val.strip()
     if not cleaned:
@@ -38,7 +40,7 @@ def validate_offset_list(val: str) -> tuple[bool, Optional[str]]:
             return False, f"Invalid offset format: '{line}'. Use format like '15m', '2h', or '1d'."
     return True, None
 
-def validate_non_empty(val: str) -> tuple[bool, Optional[str]]:
+def validate_non_empty(val: str) -> tuple[bool, str | None]:
     """Validate that the field is not empty."""
     if val and val.strip():
         return True, None
@@ -148,5 +150,5 @@ class ServerSettings:
     }
 
     @classmethod
-    def get_by_key(cls, key: str) -> Optional[SettingDefinition]:
+    def get_by_key(cls, key: str) -> SettingDefinition | None:
         return cls._BY_KEY.get(key)

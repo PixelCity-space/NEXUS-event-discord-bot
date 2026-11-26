@@ -1,16 +1,18 @@
 import discord
 from discord import ui
+
 import database
-from utils.i18n import t, load_guild_translations
-from utils.emoji_utils import make_select_option, make_button
+from utils.emoji_utils import make_button, make_select_option
+from utils.i18n import load_guild_translations, t
+
 from ..base_view import BaseSetupView
 from ..config_schema import ServerSettings
 from ..ui_builder import (
     create_setting_modal_button,
     create_setting_select,
 )
-
 from .registry import register_view
+
 
 @register_view("general")
 class GeneralSetupView(BaseSetupView):
@@ -40,8 +42,8 @@ class GeneralSetupView(BaseSetupView):
         )
 
         back_btn = make_button(label=t("BTN_BACK", guild_id=self.guild_id), style=discord.ButtonStyle.secondary)
-        async def back_cb(it: discord.Interaction):
-            await self.navigate_to("main", it)
+        async def back_cb(cb_interaction: discord.Interaction):
+            await self.navigate_to("main", cb_interaction)
         back_btn.callback = back_cb
 
         # 2. Bot Language Select
@@ -52,7 +54,7 @@ class GeneralSetupView(BaseSetupView):
             make_select_option(label=t("LBL_LANG_HU", guild_id=self.guild_id), value="hu", default=(cur_lang == "hu")),
             make_select_option(label=t("LBL_LANG_EN", guild_id=self.guild_id), value="en", default=(cur_lang == "en")),
         ]
-        async def on_lang_change(val: str, it: discord.Interaction):
+        async def on_lang_change(val: str, cb_interaction: discord.Interaction):
             await load_guild_translations(self.guild_id)
 
         lang_sel = create_setting_select(

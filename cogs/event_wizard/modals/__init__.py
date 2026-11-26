@@ -1,8 +1,8 @@
 from .basic_info import SingleEventModal, Step1Modal
-from .timing import SingleEventSupplementaryModal, Step2Modal, Step3Modal
-from .settings import AdvancedSettingsModal, RoleLimitsModal, RsvpRolesModal
 from .notifications import NotificationSettingsModal, ReminderMessagesModal
-from .quick_modals import ReminderOffsetModal, CreatorModal, ColorModal
+from .quick_modals import ColorModal, CreatorModal, ReminderOffsetModal
+from .settings import AdvancedSettingsModal, RoleLimitsModal, RsvpRolesModal
+from .timing import SingleEventSupplementaryModal, Step2Modal, Step3Modal
 
 __all__ = [
     "SingleEventModal",

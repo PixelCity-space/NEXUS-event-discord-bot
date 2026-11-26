@@ -1,11 +1,15 @@
 import re
-from typing import Union, Optional
+from typing import Any
+
 import discord
 from discord import ui
+
 import database
-from utils.i18n import t, load_guild_translations
+from utils.i18n import load_guild_translations, t
 from utils.logger import log
-from .config_schema import SettingDefinition, ServerSettings
+
+from .config_schema import ServerSettings, SettingDefinition
+
 
 class ValidatedConfigModal(ui.Modal):
     """Schema-driven configuration modal with input validation and automatic cache invalidation."""
@@ -13,12 +17,12 @@ class ValidatedConfigModal(ui.Modal):
     def __init__(
         self,
         guild_id: int,
-        setting: Union[SettingDefinition, str],
+        setting: SettingDefinition | str,
         label_text: str,
         placeholder: str = "",
         is_long: bool = False,
         default_val: str = "",
-        parent_view: Optional[ui.View] = None
+        parent_view: Any = None,
     ):
         super().__init__(title=t("MODAL_CONFIG_VALUE", guild_id=guild_id))
         self.guild_id = guild_id
@@ -51,7 +55,8 @@ class ValidatedConfigModal(ui.Modal):
             if self.setting and self.setting.validator:
                 is_valid, err_msg = self.setting.validator(val)
                 if not is_valid:
-                    return await interaction.response.send_message(f"❌ {err_msg}", ephemeral=True)
+                    await interaction.response.send_message(f"❌ {err_msg}", ephemeral=True)
+                    return
 
             # 2. Persist to database
             await database.save_guild_setting(self.guild_id, self.key, val)
@@ -89,7 +94,7 @@ class ValidatedConfigModal(ui.Modal):
 class MultiReminderOffsetModal(ui.Modal):
     """Specialized modal for multi-line reminder offset configuration."""
     
-    def __init__(self, guild_id: int, current_val: str, parent_view: Optional[ui.View] = None):
+    def __init__(self, guild_id: int, current_val: str, parent_view: Any = None):
         super().__init__(title=t("MODAL_REMINDER_OFFSETS", guild_id=guild_id))
         self.guild_id = guild_id
         self.parent_view = parent_view
@@ -107,11 +112,13 @@ class MultiReminderOffsetModal(ui.Modal):
         if not raw_val:
             await database.save_guild_setting(self.guild_id, "default_reminder_offset", "")
             if self.parent_view and hasattr(self.parent_view, "refresh_message"):
-                return await self.parent_view.refresh_message(interaction)
-            return await interaction.response.send_message(
+                await self.parent_view.refresh_message(interaction)
+                return
+            await interaction.response.send_message(
                 t("MSG_SETTING_SAVED", guild_id=self.guild_id, key="default_reminder_offset", val=""),
                 ephemeral=True
             )
+            return
 
         lines = [x.strip() for x in raw_val.splitlines() if x.strip()]
         
@@ -119,10 +126,11 @@ class MultiReminderOffsetModal(ui.Modal):
         valid_pattern = re.compile(r"^(\d+)([mhd])(?:,([^,]*))?(?:,(.*))?$", re.IGNORECASE)
         for line in lines:
             if not valid_pattern.match(line):
-                return await interaction.response.send_message(
+                await interaction.response.send_message(
                     t("ERR_INVALID_OFFSET_FORMAT", guild_id=self.guild_id),
                     ephemeral=True
                 )
+                return
         
         # Save up to 5 lines as newline-separated string
         final_val = "\n".join(lines[:5])

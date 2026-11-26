@@ -1,9 +1,11 @@
 import asyncio
 import os
 import time
-from typing import Optional
-from aiohttp import web
+
 import discord
+from aiohttp import web
+
+import database
 from utils.logger import log
 from utils.metrics import metrics
 
@@ -25,8 +27,8 @@ class HealthServer:
         self.host: str = host
         self.port: int = port
         self.app: web.Application = web.Application()
-        self.runner: Optional[web.AppRunner] = None
-        self.site: Optional[web.TCPSite] = None
+        self.runner: web.AppRunner | None = None
+        self.site: web.TCPSite | None = None
         self._setup_routes()
 
     def _setup_routes(self) -> None:
@@ -85,7 +87,6 @@ class HealthServer:
         # 2. Check Database connection pool
         db_ready = False
         try:
-            import database
             if hasattr(database, "db_manager") and database.db_manager.is_initialized:
                 async with database.db_manager.acquire() as conn:
                     val = await asyncio.wait_for(conn.fetchval("SELECT 1"), timeout=2.0)
@@ -115,7 +116,6 @@ class HealthServer:
         """
         db_stats = None
         try:
-            import database
             if hasattr(database, "db_manager") and database.db_manager.is_initialized:
                 db_stats = await database.get_global_stats()
         except Exception:
@@ -152,9 +152,9 @@ class HealthServer:
 
 async def start_health_server(
     bot: discord.Client,
-    host: Optional[str] = None,
-    port: Optional[int] = None,
-) -> Optional[HealthServer]:
+    host: str | None = None,
+    port: int | None = None,
+) -> HealthServer | None:
     """
     Spawns and starts the health check server using environment variables or configuration defaults.
     """

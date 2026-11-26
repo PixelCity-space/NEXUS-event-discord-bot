@@ -1,7 +1,9 @@
 from unittest.mock import AsyncMock, MagicMock, patch
-from aiohttp.test_utils import TestClient, TestServer
+
 import discord
 import pytest
+from aiohttp.test_utils import TestClient, TestServer
+
 from utils.health_server import HealthServer, start_health_server
 from utils.metrics import MetricsRegistry
 

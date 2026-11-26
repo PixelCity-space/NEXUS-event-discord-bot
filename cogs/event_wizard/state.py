@@ -1,18 +1,15 @@
 import uuid
-from typing import Any, Optional
+from typing import Any
+
 import discord
+
 import database
 from database import DEFAULT_TIMEZONE
-from utils.emojis import (
-    SUCCESS, ERROR, INFO,
-    REC_DAILY, REC_WEEKLY, REC_MONTHLY, REC_BIWEEKLY,
-    REC_WEEKDAYS, REC_WEEKENDS, REC_CUSTOM, REC_RELATIVE
-)
-from utils.i18n import t
-from utils.templates import ICON_SET_TEMPLATES
-from utils.emoji_utils import to_emoji, make_select_option
 from utils.discord_utils import resolve_channel
 from utils.extra_data import parse_extra_data
+from utils.i18n import t
+from utils.normalizers import normalize_rsvp_allowed_role_ids_value
+
 
 class WizardState:
     """Manages event wizard form state, default settings, and draft persistence."""
@@ -21,11 +18,11 @@ class WizardState:
         self,
         bot: discord.Client,
         creator_id: int,
-        guild_id: Optional[int] = None,
-        existing_data: Optional[dict[str, Any]] = None,
+        guild_id: int | None = None,
+        existing_data: dict[str, Any] | None = None,
         is_edit: bool = False,
-        bulk_ids: Optional[list[str]] = None,
-        wizard_type: Optional[str] = None,
+        bulk_ids: list[str] | None = None,
+        wizard_type: str | None = None,
     ):
         self.bot = bot
         self.creator_id = creator_id
@@ -34,7 +31,6 @@ class WizardState:
         self.bulk_ids = bulk_ids
         self.data: dict[str, Any] = dict(existing_data or {})
 
-        # Determine wizard_type
         if wizard_type:
             self.wizard_type = wizard_type
         elif self.data.get("wizard_type"):
@@ -49,8 +45,8 @@ class WizardState:
         self.data["wizard_type"] = self.wizard_type
         self.can_publish: bool = False
         self.chan_warning: str = ""
+        self.custom_emoji_sets: list[dict[str, Any]] = []
 
-        # Step completions
         if self.wizard_type == "lobby":
             s1 = bool(self.data.get("title"))
         elif self.wizard_type in ("single", "series"):
@@ -64,15 +60,8 @@ class WizardState:
             "step3": True,
         }
 
-        self.icon_set_options: list[discord.SelectOption] = []
-        self.recurrence_options: list[discord.SelectOption] = []
-
     async def load_defaults(self) -> None:
         """Loads server defaults, normalizes fields, and resolves channel."""
-        current_set = self.data.get("icon_set", "standard")
-        current_rec = self.data.get("recurrence_type", "none")
-
-        # Load server defaults if missing
         if "repost_offset" not in self.data:
             self.data["repost_offset"] = await database.get_guild_setting(self.guild_id, "default_repost_offset", default="12h")
         if "repost_trigger" not in self.data:
@@ -92,13 +81,13 @@ class WizardState:
                     def_ro = self.data.get("reminder_offset") or await database.get_guild_setting(
                         self.guild_id, "default_reminder_offset", default=""
                     )
-                    ro_list = [x.strip() for x in def_ro.splitlines() if x.strip()]
+                    ro_list = [x.strip() for x in (def_ro or "").splitlines() if x.strip()]
                     rt = self.data.get("reminder_type") or await database.get_guild_setting(self.guild_id, "reminder_type", default="none")
                     self.data["reminder_offsets"] = ro_list if rt != "none" else []
                     self.data["reminder_messages"] = []
             else:
                 def_ro = await database.get_guild_setting(self.guild_id, "default_reminder_offset", default="")
-                ro_list = [x.strip() for x in def_ro.splitlines() if x.strip()]
+                ro_list = [x.strip() for x in (def_ro or "").splitlines() if x.strip()]
                 rt = self.data.get("reminder_type") or await database.get_guild_setting(
                     self.guild_id, "reminder_type", default="none"
                 )
@@ -112,7 +101,7 @@ class WizardState:
             )
         if "color" not in self.data:
             self.data["color"] = await database.get_guild_setting(self.guild_id, "default_color", default="0x40C4FF")
-        self.data["rsvp_allowed_role_ids"] = database.normalize_rsvp_allowed_role_ids_value(
+        self.data["rsvp_allowed_role_ids"] = normalize_rsvp_allowed_role_ids_value(
             self.data.get("rsvp_allowed_role_ids")
         )
         if "timezone" not in self.data:
@@ -138,7 +127,6 @@ class WizardState:
             m = await database.get_guild_setting(self.guild_id, "default_max_participants", default="0")
             self.data["max_accepted"] = int(m) if str(m).isdigit() else 0
 
-        # Resolve target channel
         self.chan_warning = ""
         raw_ch = self.data.get("channel_id")
         if not raw_ch:
@@ -155,64 +143,13 @@ class WizardState:
 
         if "use_waiting_list" not in self.data:
             val = await database.get_guild_setting(self.guild_id, "default_use_waiting_list", default="false")
-            self.data["use_waiting_list"] = val.lower() == "true"
+            self.data["use_waiting_list"] = (val or "false").lower() == "true"
 
         if "use_temp_role" not in self.data:
             val = await database.get_guild_setting(self.guild_id, "default_use_temp_role", default="false")
-            self.data["use_temp_role"] = val.lower() == "true"
+            self.data["use_temp_role"] = (val or "false").lower() == "true"
 
-        # Build options for hardcoded icon set templates
-        self.icon_set_options = []
-        for k, v in ICON_SET_TEMPLATES.items():
-            label = t(v["label_key"], guild_id=self.guild_id)
-            self.icon_set_options.append(make_select_option(
-                label=label[:100],
-                value=k,
-                emoji=to_emoji(v["emoji"]) or None,
-                default=(current_set == k)
-            ))
-
-        # Build options for database custom emoji sets
-        db_sets = await database.get_emoji_sets(self.guild_id)
-        for s in db_sets:
-            if s["set_id"] in ICON_SET_TEMPLATES:
-                continue
-            label = s["name"][:100]
-            self.icon_set_options.append(make_select_option(
-                label=label,
-                value=s["set_id"],
-                default=(current_set == s["set_id"])
-            ))
-
-        rec_types = [
-            ("daily", REC_DAILY), ("weekly", REC_WEEKLY), ("monthly", REC_MONTHLY),
-            ("biweekly", REC_BIWEEKLY), ("weekdays", REC_WEEKDAYS), ("weekends", REC_WEEKENDS),
-            ("custom", REC_CUSTOM), ("relative", REC_RELATIVE)
-        ]
-        self.recurrence_options = [
-            make_select_option(label=t(f"SEL_REC_{k.upper()}", guild_id=self.guild_id), value=k, emoji=to_emoji(e), default=(current_rec == k))
-            for k, e in rec_types
-        ]
-
-    def get_status_text(self) -> str:
-        """Renders summary status lines for steps."""
-        gid = self.guild_id
-        s1 = SUCCESS if self.steps_completed["step1"] else ERROR
-        opt_text = f"{INFO} {t('LBL_OPTIONAL', guild_id=gid)}"
-
-        line1 = f"{t('STATUS_STEP1_EMOJI', guild_id=gid)} {t('STATUS_STEP1_LBL', guild_id=gid)}: {s1}"
-
-        if self.wizard_type in ("single", "lobby"):
-            s2 = SUCCESS if self.data.get("step2_opened") else opt_text
-            line2 = f"{t('STATUS_STEP2_EMOJI', guild_id=gid)} {t('STATUS_STEP2_LBL', guild_id=gid)}: {s2}"
-            return f"{line1}\n{line2}"
-        else:
-            # Series
-            s2 = SUCCESS if self.steps_completed.get("step2") else ERROR
-            s3 = SUCCESS if self.data.get("step3_opened") else opt_text
-            line2 = f"{t('STATUS_STEP2_EMOJI', guild_id=gid)} {t('STATUS_STEP2_SERIES_LBL', guild_id=gid)}: {s2}"
-            line3 = f"{t('STATUS_STEP3_EMOJI', guild_id=gid)} {t('STATUS_STEP3_LBL', guild_id=gid)}: {s3}"
-            return f"{line1}\n{line2}\n{line3}"
+        self.custom_emoji_sets = list(await database.get_emoji_sets(self.guild_id))
 
     async def save_to_draft(self) -> None:
         """Persists the current form state to drafts table."""

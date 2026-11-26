@@ -4,6 +4,9 @@
 .env
 .env.*
 !.env.example
+config.json
+pyrefly.toml
+README.md
 __pycache__
 *.pyc
 *.pyo

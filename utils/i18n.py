@@ -1,12 +1,12 @@
-from typing import Optional, Any
 import json
 import os
 import re
-import database
+from typing import Any
 
+import database
+from utils.cache import guild_cache
 from utils.config import config
 from utils.emojis import get_all_emojis
-from utils.cache import guild_cache
 from utils.text_utils import safe_format
 
 # Cache emojis globally to avoid redundant function calls
@@ -28,7 +28,7 @@ if os.path.exists(LOCALES_DIR):
             lang_code = re.split(r'[\._]', filename)[0]
             
             try:
-                with open(os.path.join(LOCALES_DIR, filename), "r", encoding="utf-8") as f:
+                with open(os.path.join(LOCALES_DIR, filename), encoding="utf-8") as f:
                     new_messages = json.load(f)
                     if lang_code not in ALL_MESSAGES:
                         ALL_MESSAGES[lang_code] = {}
@@ -39,7 +39,7 @@ if os.path.exists(LOCALES_DIR):
 GUILD_CACHE: dict[str, Any] = {}  # In-memory backwards-compatible cache interface
 
 
-def invalidate_guild_cache(guild_id: Optional[Any]) -> None:
+def invalidate_guild_cache(guild_id: Any | None) -> None:
     """Invalidates cached translation overrides and guild settings for a specific guild."""
     if not guild_id:
         return
@@ -48,7 +48,7 @@ def invalidate_guild_cache(guild_id: Optional[Any]) -> None:
     GUILD_CACHE.pop(gid_str, None)
 
 
-async def load_guild_translations(guild_id: Optional[Any], force_reload: bool = False) -> dict[str, Any]:
+async def load_guild_translations(guild_id: Any | None, force_reload: bool = False) -> dict[str, Any]:
     """Fetch overrides and settings from DB and cache them with TTL caching."""
     if not guild_id:
         return {"overrides": {}, "settings": {}, "lang": DEFAULT_LANG}
@@ -58,7 +58,6 @@ async def load_guild_translations(guild_id: Optional[Any], force_reload: bool = 
     if not force_reload:
         cached = guild_cache.get_sync(gid_str)
         if cached is not None:
-            GUILD_CACHE[gid_str] = cached
             return cached
 
     # 2. Fetch fresh data from PostgreSQL
@@ -72,10 +71,9 @@ async def load_guild_translations(guild_id: Optional[Any], force_reload: bool = 
         "lang": guild_lang
     }
     guild_cache.set_sync(gid_str, data, ttl=300.0)
-    GUILD_CACHE[gid_str] = data
     return data
 
-def t(translation_key: Optional[str], guild_id: Optional[Any] = None, use_template_lang: bool = False, **kwargs) -> str:
+def t(translation_key: str | None, guild_id: Any | None = None, use_template_lang: bool = False, **kwargs) -> str:
     """
     Translates a key with multi-layer priority:
     1. Guild-specific override (DB)
@@ -92,12 +90,9 @@ def t(translation_key: Optional[str], guild_id: Optional[Any] = None, use_templa
 
     # 1. Check Guild Cache for overrides and preferred language
     if gid_str:
-        cache = GUILD_CACHE.get(gid_str)
+        cache = guild_cache.get_sync(gid_str)
         if cache is None:
-            cached = guild_cache.get_sync(gid_str)
-            if cached is not None:
-                GUILD_CACHE[gid_str] = cached
-                cache = cached
+            cache = GUILD_CACHE.get(gid_str)
 
         if cache:
             text = cache.get("overrides", {}).get(translation_key)
@@ -124,16 +119,3 @@ def t(translation_key: Optional[str], guild_id: Optional[Any] = None, use_templa
     # Emojis are used for placeholders like {SUCCESS}, {ERROR}, etc.
     formatting_args = {**GLOBAL_EMOJIS, **kwargs}
     return safe_format(text, **formatting_args)
-
-
-# Essential Templates for the Notification Wizard
-CATEGORIES = {
-    "Notifications": [
-        "MSG_DEFAULT_PROMO",
-        "MSG_PROMOTED_DEFAULT",
-        "MSG_WAITLIST_HINT",
-        "MSG_REM_DESC",
-        "MSG_EVENT_CANCELLED",
-        "MSG_EVENT_POSTPONED"
-    ]
-}

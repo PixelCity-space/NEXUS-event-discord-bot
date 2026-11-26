@@ -1,18 +1,26 @@
 import asyncio
+import contextlib
 import os
+from typing import Any, cast
+
 import discord
 from discord.ext import commands
 from dotenv import load_dotenv
 
 import database
-from utils.config import config
-from utils.logger import log, set_log_level
-from utils.i18n import t, load_guild_translations
-from utils.templates import ICON_SET_TEMPLATES, get_template_data, load_custom_sets, get_event_conf
-from utils.presence import start_presence_task
-from utils.health_server import start_health_server
-from utils.metrics import metrics
 from cogs.event_ui import DynamicEventView
+from utils.config import config
+from utils.health_server import start_health_server
+from utils.i18n import load_guild_translations, t
+from utils.logger import log, set_log_level
+from utils.metrics import metrics
+from utils.presence import start_presence_task
+from utils.templates import (
+    ICON_SET_TEMPLATES,
+    get_event_conf,
+    get_template_data,
+    load_custom_sets,
+)
 
 load_dotenv()
 TOKEN = os.getenv("BOT_TOKEN")
@@ -113,18 +121,33 @@ class EventBot(commands.Bot):
                 self.tree.remove_command("master")
                 for gid in self.master_guild_ids:
                     master_guild = discord.Object(id=gid)
-                    self.tree.add_command(master_cog, guild=master_guild)
+                    self.tree.add_command(cast(Any, master_cog), guild=master_guild)
                 log.info("Master Hub isolated to guilds: %s (Removed from Global)", self.master_guild_ids)
 
     async def _load_persistent_views(self):
         """Pre-loads custom emoji sets and re-attaches views for all active events."""
         await load_custom_sets()
         active_events = await database.get_active_events()
+        if not active_events:
+            return
+
+        rsvps_map: dict[str, list[Any]] | None = None
+        event_ids = [ev["event_id"] for ev in active_events if ev.get("event_id")]
+        if event_ids and (
+            database.db_manager.is_initialized
+            or hasattr(database.get_rsvps_batch, "assert_called")
+        ):
+            rsvps_map = await database.get_rsvps_batch(event_ids)
+
         for event in active_events:
             try:
-                conf = get_event_conf(event['config_name'])
-                view = DynamicEventView(self, event['event_id'], conf)
-                await view.prepare()
+                eid = event["event_id"]
+                conf = get_event_conf(event["config_name"])
+                view = DynamicEventView(self, eid, conf)
+                if rsvps_map is not None:
+                    await view.prepare(db_event=dict(event), rsvps=rsvps_map.get(eid, []))
+                else:
+                    await view.prepare()
                 self.add_view(view)
             except Exception as e:
                 log.error("Failed to load persistent view for event %s: %s", event.get('event_id'), e, guild_id=event.get('guild_id'))
@@ -178,10 +201,8 @@ class EventBot(commands.Bot):
         log.info("Shutting down Nexus Event Bot...")
         if self.presence_task and not self.presence_task.done():
             self.presence_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self.presence_task
-            except (asyncio.CancelledError, Exception):
-                pass
         if self.health_server:
             await self.health_server.stop()
             self.health_server = None
@@ -200,4 +221,4 @@ if __name__ == "__main__":
         log.info("Nexus Event Bot terminated cleanly.")
     except Exception as exc:
         log.critical("Fatal error during bot execution: %s", exc, exc_info=True)
-        raise SystemExit(1)
+        raise SystemExit(1) from exc

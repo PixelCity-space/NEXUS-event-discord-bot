@@ -1,11 +1,14 @@
 import discord
 from discord import ui
+
+from utils.emoji_utils import make_button, make_select_option
 from utils.i18n import t
-from utils.emoji_utils import make_select_option, make_button
+
 from ..modals import (
-    ReminderOffsetModal,
     ReminderMessagesModal,
+    ReminderOffsetModal,
 )
+
 
 def build_notifications_section(view) -> list[ui.Item]:
     """Builds the reminder and notification configuration accordion."""
@@ -23,11 +26,11 @@ def build_notifications_section(view) -> list[ui.Item]:
             make_select_option(label=t("SEL_REM_BOTH", guild_id=view.guild_id), value="both", default=(cur_rem_type == "both"))
         ]
         rem_type_sel = ui.Select(placeholder=t("SEL_LOBBY_FILL_NOTIFY", guild_id=view.guild_id), options=rem_type_opts)
-        async def rem_type_cb(it: discord.Interaction):
-            await it.response.defer()
+        async def rem_type_cb(interaction: discord.Interaction):
+            await interaction.response.defer()
             view.data["reminder_type"] = rem_type_sel.values[0]
             await view.save_to_draft()
-            await view.refresh_message(it)
+            await view.refresh_message(interaction)
         rem_type_sel.callback = rem_type_cb
 
         items.append(ui.Separator())
@@ -47,8 +50,8 @@ def build_notifications_section(view) -> list[ui.Item]:
 
         # Reminder Offset Button
         rem_offset_btn = make_button(label=t("BTN_REMINDER_OFFSET", guild_id=view.guild_id), style=discord.ButtonStyle.gray)
-        async def rem_offset_cb(it: discord.Interaction):
-            await it.response.send_modal(ReminderOffsetModal(view))
+        async def rem_offset_cb(interaction: discord.Interaction):
+            await interaction.response.send_modal(ReminderOffsetModal(view))
         rem_offset_btn.callback = rem_offset_cb
 
         # Reminder Messages Button
@@ -58,8 +61,8 @@ def build_notifications_section(view) -> list[ui.Item]:
             style=discord.ButtonStyle.gray,
             disabled=not has_reminders
         )
-        async def rem_msg_cb(it: discord.Interaction):
-            await it.response.send_modal(ReminderMessagesModal(view))
+        async def rem_msg_cb(interaction: discord.Interaction):
+            await interaction.response.send_modal(ReminderMessagesModal(view))
         rem_msg_btn.callback = rem_msg_cb
 
         items.append(ui.ActionRow(rem_offset_btn, rem_msg_btn))

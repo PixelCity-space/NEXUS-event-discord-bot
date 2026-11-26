@@ -18,18 +18,21 @@ def test_compute_next_occurrence_daily_and_weekly():
     # Daily: exactly 24 hours later
     daily_conf = {"recurrence_type": "daily", "timezone": "UTC"}
     next_ts = compute_next_occurrence(base_ts, daily_conf)
+    assert next_ts is not None
     next_dt = datetime.datetime.fromtimestamp(next_ts, tz=datetime.timezone.utc)
     assert next_dt == base_dt + datetime.timedelta(days=1)
 
     # Weekly: exactly 7 days later
     weekly_conf = {"recurrence_type": "weekly", "timezone": "UTC"}
     next_weekly_ts = compute_next_occurrence(base_ts, weekly_conf)
+    assert next_weekly_ts is not None
     next_weekly_dt = datetime.datetime.fromtimestamp(next_weekly_ts, tz=datetime.timezone.utc)
     assert next_weekly_dt == base_dt + datetime.timedelta(weeks=1)
 
     # Biweekly: exactly 14 days later
     biweekly_conf = {"recurrence_type": "biweekly", "timezone": "UTC"}
     next_biweekly_ts = compute_next_occurrence(base_ts, biweekly_conf)
+    assert next_biweekly_ts is not None
     next_biweekly_dt = datetime.datetime.fromtimestamp(next_biweekly_ts, tz=datetime.timezone.utc)
     assert next_biweekly_dt == base_dt + datetime.timedelta(weeks=2)
 
@@ -47,6 +50,7 @@ def test_compute_next_occurrence_custom_days():
 
     # Next after Monday should be Wednesday (2 days later)
     wed_ts = compute_next_occurrence(monday_ts, custom_conf)
+    assert wed_ts is not None
     wed_dt = datetime.datetime.fromtimestamp(wed_ts, tz=datetime.timezone.utc)
     assert wed_dt.weekday() == 2
     assert wed_dt.day == 3
@@ -55,6 +59,7 @@ def test_compute_next_occurrence_custom_days():
     fri_dt = datetime.datetime(2026, 6, 5, 19, 0, 0, tzinfo=datetime.timezone.utc)
     fri_ts = fri_dt.timestamp()
     next_mon_ts = compute_next_occurrence(fri_ts, custom_conf)
+    assert next_mon_ts is not None
     next_mon_dt = datetime.datetime.fromtimestamp(next_mon_ts, tz=datetime.timezone.utc)
     assert next_mon_dt.weekday() == 0
     assert next_mon_dt.day == 8
@@ -69,14 +74,17 @@ def test_compute_repost_time_triggers():
 
     # after_start with 1h offset
     repost_after_start = compute_repost_time(start_ts, end_ts, "after_start", "1h", conf)
+    assert repost_after_start is not None
     assert repost_after_start == start_ts + 3600
 
     # after_end with 30m offset
     repost_after_end = compute_repost_time(start_ts, end_ts, "after_end", "30m", conf)
+    assert repost_after_end is not None
     assert repost_after_end == end_ts + 1800
 
     # before_start with 2h offset from next occurrence (next occurrence is start_ts + 86400)
     repost_before_start = compute_repost_time(start_ts, end_ts, "before_start", "2h", conf)
+    assert repost_before_start is not None
     assert repost_before_start == (start_ts + 86400) - 7200
 
 def test_evaluate_repost_readiness():

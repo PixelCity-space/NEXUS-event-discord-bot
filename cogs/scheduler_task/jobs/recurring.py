@@ -1,16 +1,21 @@
-from typing import Any
 import uuid
-import datetime
+from typing import Any
+
 import discord
+
 import database
-from utils.emojis import PING
-from utils.i18n import t, load_guild_translations
-from utils.logger import log
-from utils.enums import EventStatus
-from utils.templates import get_event_conf
-from utils.extra_data import parse_extra_data
 from cogs.event_ui import DynamicEventView
+from services.discord_resource_service import (
+    build_ping_prefix,
+    create_event_discussion_thread,
+    resolve_discord_channel,
+)
 from services.recurrence_service import evaluate_repost_readiness
+from utils.enums import EventStatus
+from utils.i18n import load_guild_translations, t
+from utils.logger import log
+from utils.templates import get_event_conf
+
 
 async def handle_reposting(bot: discord.Client, db_event: dict[str, Any], now: float) -> None:
     """Checks if a recurring event needs to be reposted and spawns the next occurrence."""
@@ -63,57 +68,36 @@ async def handle_reposting(bot: discord.Client, db_event: dict[str, Any], now: f
     if guild_id:
         await load_guild_translations(guild_id)
 
-    cid = int(channel_id)
-    channel = bot.get_channel(cid)
-    if not channel:
-        try:
-            channel = await bot.fetch_channel(cid)
-        except Exception as e:
-            log.error(
-                "[Scheduler] Failed to fetch channel %s for reposted event %s: %s",
-                cid, new_event_id, e,
-                guild_id=guild_id,
-            )
-            return
+    channel = await resolve_discord_channel(bot, channel_id)
+    send_fn = getattr(channel, "send", None)
+    if not callable(send_fn):
+        return
 
     try:
         view = DynamicEventView(bot, new_event_id, event_conf)
         await view.prepare()
 
         ping_role = active_conf.get("ping_role") or active_conf.get("ping_role_id")
-        ping_prefix = ""
-        if ping_role and str(ping_role).isdigit() and int(ping_role) > 0:
-            ping_prefix = f"{PING} <@&{ping_role}> "
+        ping_prefix = build_ping_prefix(ping_role)
 
         content = f"{ping_prefix}{t('MSG_REC_ALERT', guild_id=guild_id)}".strip()
         if content:
-            await channel.send(content=content)
-        new_msg = await channel.send(view=view)
+            await send_fn(content=content)
+        new_msg = await send_fn(view=view)
         await database.set_event_message(new_event_id, new_msg.id)
         bot.add_view(view)
 
         if event_conf.get("use_threads"):
-            try:
-                title = event_conf.get("title") or "Event"
-                thread_name = title
-                
-                if next_start and not event_conf.get("lobby_mode"):
-                    dt = datetime.datetime.fromtimestamp(float(next_start))
-                    thread_name = f"{title} - {dt.strftime('%m/%d')}"
-                
-                thread = await new_msg.create_thread(name=thread_name[:100])
-                
-                extra_dto = parse_extra_data(event_conf.get("extra_data"))
-                extra_dto.thread_id = thread.id
-                event_conf["extra_data"] = extra_dto.to_json()
-                await database.update_active_event(new_event_id, event_conf)
-                
-                log.info("[Scheduler] Created thread '%s' for reposted event %s", thread_name, new_event_id, guild_id=guild_id)
-            except Exception as te:
-                log.error("[Scheduler] Failed to create thread for reposted event: %s", te, guild_id=guild_id)
+            await create_event_discussion_thread(
+                msg=new_msg,
+                event_id=new_event_id,
+                event_data=event_conf,
+                start_time=next_start,
+                lobby_mode=bool(event_conf.get("lobby_mode")),
+            )
     except Exception as e:
         log.error(
             "[Scheduler] Failed to send reposted event card %s to channel %s: %s",
-            new_event_id, cid, e,
+            new_event_id, channel_id, e,
             guild_id=guild_id,
         )

@@ -1,9 +1,19 @@
-from typing import Optional, Any, Dict
 import json
+from typing import Any
+
 import database
-from utils.config import config
-from utils.logger import log
 from utils.emoji_utils import parse_emoji_config
+from utils.event_config import get_event_conf  # backward-compatible re-export
+from utils.logger import log
+
+__all__ = [
+    "CUSTOM_ICON_SETS",
+    "ICON_SET_TEMPLATES",
+    "get_active_set",
+    "get_event_conf",
+    "get_template_data",
+    "load_custom_sets",
+]
 
 # Canonical Template IDs and their human-readable strings (6-column format)
 # Format: Emoji | Label | List Label | Limit | Flags
@@ -42,11 +52,16 @@ ICON_SET_TEMPLATES = {
     }
 }
 
-# In-memory cache for custom icon sets loaded from database
-CUSTOM_ICON_SETS: Dict[str, Any] = {}
+# In-memory caches for parsed templates and custom icon sets loaded from database
+_TEMPLATE_DATA_CACHE: dict[str, dict[str, Any]] = {}
+CUSTOM_ICON_SETS: dict[str, Any] = {}
 
-def get_template_data(template_id: str) -> Optional[dict]:
-    """Returns the parsed JSON-ready dict for a given template."""
+def get_template_data(template_id: str) -> dict | None:
+    """Returns the parsed JSON-ready dict for a given template (cached)."""
+    cached = _TEMPLATE_DATA_CACHE.get(template_id)
+    if cached is not None:
+        return {**cached, "options": [dict(o) for o in cached["options"]]}
+
     tmpl = ICON_SET_TEMPLATES.get(template_id)
     if not tmpl:
         return None
@@ -74,27 +89,14 @@ def get_template_data(template_id: str) -> Optional[dict]:
             if "list_label_key" in km:
                 o["list_label_key"] = km["list_label_key"]
 
-    return {
+    parsed = {
         "options": opts,
         "positive_count": pos_count,
         "buttons_per_row": tmpl.get("buttons_per_row", 5),
         "show_mgmt": tmpl.get("show_mgmt", True)
     }
-
-def get_event_conf(name: str) -> Optional[dict]:
-    """Retrieves merged configuration settings for a given event name or config_name."""
-    try:
-        events = config.get("events_config", [])
-        defaults = config.get("globals", {}).get("event_defaults", {})
-        
-        for e in events:
-            if e.get("config_name") == name or e.get("name") == name:
-                merged = defaults.copy()
-                merged.update(e)
-                return merged
-    except Exception as e:
-        log.error("Error loading event config: %s", e)
-    return None
+    _TEMPLATE_DATA_CACHE[template_id] = parsed
+    return {**parsed, "options": [dict(o) for o in parsed["options"]]}
 
 async def load_custom_sets() -> None:
     """Fetch custom emoji sets from database (Global and Guild-specific)."""

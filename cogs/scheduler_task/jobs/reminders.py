@@ -1,17 +1,20 @@
-from typing import Any, Optional
+from typing import Any
+
 import discord
+
 import database
-from utils.offset_parse import parse_offset
-from utils.i18n import t
-from utils.text_utils import safe_format
-from utils.templates import get_active_set
 from services.notification_service import resolve_target_recipients, send_event_alert
+from utils.i18n import t
+from utils.offset_parse import parse_offset
+from utils.templates import get_active_set
+from utils.text_utils import safe_format
+
 
 async def handle_reminders(
     bot: discord.Client,
     db_event: dict[str, Any],
     now: float,
-    preloaded_reminders: Optional[list[dict[str, Any]]] = None,
+    preloaded_reminders: list[dict[str, Any]] | None = None,
 ) -> None:
     """Processes scheduled multi-slot reminders for active events."""
     if db_event.get("lobby_mode"):
@@ -61,6 +64,7 @@ async def handle_reminders(
     temp_role_id = db_event.get("temp_role_id")
     active_set = get_active_set(db_event.get("icon_set", "standard"))
 
+    marked_slots: list[int] = []
     for r in due:
         target_raw = r.get("target") or "coming"
         target_user_ids = resolve_target_recipients(
@@ -75,7 +79,7 @@ async def handle_reminders(
             if legacy_only:
                 await database.mark_reminder_sent(event_id)
             else:
-                await database.mark_reminder_slot_sent(event_id, int(r["slot_idx"]))
+                marked_slots.append(int(r["slot_idx"]))
             continue
 
         local_type = (r.get("method") or global_rem_type or "ping").lower()
@@ -83,7 +87,7 @@ async def handle_reminders(
             if legacy_only:
                 await database.mark_reminder_sent(event_id)
             else:
-                await database.mark_reminder_slot_sent(event_id, int(r["slot_idx"]))
+                marked_slots.append(int(r["slot_idx"]))
             continue
 
         rem_text_raw = r.get("custom_message") or shared_custom_msg
@@ -117,4 +121,9 @@ async def handle_reminders(
         if legacy_only:
             await database.mark_reminder_sent(event_id)
         else:
-            await database.mark_reminder_slot_sent(event_id, int(r["slot_idx"]))
+            marked_slots.append(int(r["slot_idx"]))
+
+    if len(marked_slots) == 1:
+        await database.mark_reminder_slot_sent(event_id, marked_slots[0])
+    elif len(marked_slots) > 1:
+        await database.mark_reminder_slots_sent(event_id, marked_slots)

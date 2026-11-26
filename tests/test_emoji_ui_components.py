@@ -18,6 +18,7 @@ def test_make_select_option_with_unicode_emoji():
     opt = make_select_option(label=raw_label, value="attend_val")
     assert isinstance(opt, discord.SelectOption)
     assert opt.label == "Attending Event"
+    assert opt.emoji is not None
     assert opt.emoji.name == "✅"
 
 def test_make_button_with_custom_emoji():
@@ -34,4 +35,5 @@ def test_make_button_override_emoji():
     raw_label = "⭐ Star Event"
     btn = make_button(label=raw_label, emoji="🌟")
     assert btn.label == "Star Event"
+    assert btn.emoji is not None
     assert btn.emoji.name == "🌟"

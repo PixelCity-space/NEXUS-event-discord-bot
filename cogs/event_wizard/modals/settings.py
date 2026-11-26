@@ -1,8 +1,10 @@
 import discord
 from discord import ui
-import database
-from utils.i18n import t
+
 from utils.extra_data import parse_extra_data
+from utils.i18n import t
+from utils.normalizers import normalize_rsvp_allowed_role_ids_value
+
 
 class AdvancedSettingsModal(ui.Modal):
     """Modal for configuring advanced event settings (e.g. waiting list limit)."""
@@ -82,7 +84,7 @@ class RsvpRolesModal(ui.Modal):
         super().__init__(title=t("MODAL_RSVP_ROLES", guild_id=wizard_view.guild_id))
         self.wizard_view = wizard_view
         gid = wizard_view.guild_id
-        cur = database.normalize_rsvp_allowed_role_ids_value(wizard_view.data.get("rsvp_allowed_role_ids"))
+        cur = normalize_rsvp_allowed_role_ids_value(wizard_view.data.get("rsvp_allowed_role_ids"))
         self.roles_input = ui.TextInput(
             label=t("LBL_RSVP_ALLOWED_ROLES", guild_id=gid)[:45],
             placeholder=t("PH_RSVP_ALLOWED_ROLES", guild_id=gid)[:45],
@@ -94,7 +96,7 @@ class RsvpRolesModal(ui.Modal):
         self.add_item(self.roles_input)
 
     async def on_submit(self, interaction: discord.Interaction):
-        self.wizard_view.data["rsvp_allowed_role_ids"] = database.normalize_rsvp_allowed_role_ids_value(
+        self.wizard_view.data["rsvp_allowed_role_ids"] = normalize_rsvp_allowed_role_ids_value(
             self.roles_input.value
         )
         await self.wizard_view.save_to_draft()

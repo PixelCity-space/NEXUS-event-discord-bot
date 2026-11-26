@@ -260,6 +260,13 @@ async def test_try_promote_waiting(mock_view, mock_interaction):
 
         mock_promote.return_value = [(222, "accepted")]
         rsvps = [{"user_id": 222, "status": "wait_accepted"}]
+        mock_role = MagicMock()
+        mock_member = MagicMock(spec=discord.Member)
+        mock_member.id = 222
+        mock_member.roles = []
+        mock_member.add_roles = AsyncMock()
+        mock_interaction.guild.get_role.return_value = mock_role
+        mock_interaction.guild.get_member.return_value = mock_member
 
         await try_promote_waiting(
             bot=mock_bot,
@@ -267,12 +274,13 @@ async def test_try_promote_waiting(mock_view, mock_interaction):
             event_conf=mock_view.event_conf,
             active_set=mock_view.active_set,
             interaction=mock_interaction,
-            db_event={"event_id": "EVT-100"},
+            db_event={"event_id": "EVT-100", "use_temp_role": True, "temp_role_id": 55555},
             role_limits={},
             rsvps=rsvps,
         )
         assert rsvps[0]["status"] == "accepted"
         mock_notify.assert_called_once()
+        mock_member.add_roles.assert_called_once_with(mock_role, reason="RSVP Auto-Promoted: EVT-100")
 
 @pytest.mark.asyncio
 async def test_process_lobby_transition():
@@ -386,7 +394,7 @@ async def test_notify_promotion():
         mock_get_ev.return_value = db_event
         await notify_promotion(mock_bot, inter, "EVT-1", event_conf, 100, opt)
         mock_alert.assert_called_once()
-        mock_member.add_roles.assert_called_once()
+        mock_member.add_roles.assert_not_called()
 
 @pytest.mark.asyncio
 async def test_handle_rsvp_waitlist_limit_reached(mock_view, mock_interaction):

@@ -2,11 +2,13 @@ import asyncio
 import json
 import random
 import time
-from typing import Any, Optional
+from typing import Any
+
 import discord
+
 import database
-from utils.logger import log
 from utils.i18n import t
+from utils.logger import log
 
 # In-memory TTL caches to eliminate redundant database polling every 15-30 seconds
 _stats_cache: dict[str, Any] = {"data": {}, "expires_at": 0.0}
@@ -65,6 +67,7 @@ async def run_presence_rotator(bot: discord.Client):
         last_index = -1
         
         while not bot.is_closed():
+            config: dict[str, Any] = {}
             try:
                 config = await _get_cached_presence_config()
 
@@ -110,7 +113,7 @@ async def run_presence_rotator(bot: discord.Client):
                 log.error("[Presence] Error updating status: %s", e, exc_info=True)
 
             # Sleep interval (default 30s, minimum 15s to prevent Discord API rate limits)
-            sleep_time = max(15, config.get("time", 30) if "config" in locals() and isinstance(config, dict) else 30)
+            sleep_time = max(15, config.get("time", 30))
             await asyncio.sleep(sleep_time)
     except asyncio.CancelledError:
         log.debug("[Presence] Presence rotator task cancelled gracefully.")
@@ -118,7 +121,7 @@ async def run_presence_rotator(bot: discord.Client):
     except Exception as e:
         log.error("[Presence] Fatal error in presence rotator: %s", e, exc_info=True)
 
-def start_presence_task(bot: discord.Client) -> Optional[asyncio.Task]:
+def start_presence_task(bot: discord.Client) -> asyncio.Task | None:
     """Spawns the presence rotator background task on the bot's event loop."""
     try:
         loop = getattr(bot, "loop", None)

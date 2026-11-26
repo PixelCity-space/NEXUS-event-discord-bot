@@ -1,9 +1,13 @@
 import discord
 from discord import ui
+
+from utils.emoji_utils import make_button
 from utils.emojis import ERROR
 from utils.i18n import t
 from utils.logger import log
-from utils.emoji_utils import make_button
+
+from .wizard_view import EventWizardView
+
 
 class WizardStartView(ui.LayoutView):
     """Initial choice view: Single vs Recurring event wizard using Components V2."""
@@ -15,9 +19,6 @@ class WizardStartView(ui.LayoutView):
         self.guild_id = guild_id
 
     async def refresh_message(self, interaction: discord.Interaction):
-        # Deferred import to prevent circular dependencies
-        from .wizard_view import EventWizardView
-
         view = WizardStartView(self.bot, self.creator_id, self.guild_id)
         view.clear_items()
         

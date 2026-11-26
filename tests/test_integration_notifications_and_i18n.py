@@ -115,9 +115,11 @@ def test_integration_custom_emoji_wizard_to_template_resolution():
     # Render select options
     select_opt = make_select_option(label=f"{options[0]['emoji']} {options[0]['label']}", value=options[0]["id"])
     assert select_opt.label == "Main Tank"
+    assert select_opt.emoji is not None
     assert select_opt.emoji.name == "🛡️"
 
     # Render buttons
     btn = make_button(label=f"{options[1]['emoji']} {options[1]['label']}", custom_id=options[1]["id"])
     assert btn.label == "Main Healer"
+    assert btn.emoji is not None
     assert btn.emoji.name == "💉"

@@ -1,16 +1,21 @@
+import contextlib
 import traceback
+
 import discord
-from discord.ext import commands
 from discord import app_commands
+from discord.ext import commands
+
 import database
-from utils.i18n import t
-from utils.auth import is_admin
-from utils.logger import log
 from services.attendance_service import (
     get_eligible_attendance_participants,
     search_attendance_events_autocomplete,
 )
+from utils.auth import is_admin
+from utils.i18n import t
+from utils.logger import log
+
 from ..views.attendance_view import AttendanceView
+
 
 class AttendanceCog(commands.Cog):
     """Cog for administrators to manage and audit event attendance."""
@@ -54,10 +59,8 @@ class AttendanceCog(commands.Cog):
             
         except Exception as e:
             log.error(f"[Attendance] Command Error: {e}\n{traceback.format_exc()}")
-            try:
+            with contextlib.suppress(Exception):
                 await interaction.followup.send(t('ERR_WIZARD_GENERAL', guild_id=guild_id).replace('{e}', str(e)), ephemeral=True)
-            except Exception:
-                pass
 
     @manage_attendance.autocomplete("event_id")
     async def attendance_autocomplete(self, interaction: discord.Interaction, current: str):

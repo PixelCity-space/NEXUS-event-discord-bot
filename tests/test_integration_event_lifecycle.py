@@ -7,6 +7,7 @@ from database.repositories.reminders import (
     normalize_reminders_for_store,
     replace_event_reminders,
 )
+from services.event_service import remove_events_with_cleanup, resolve_target_events
 from services.recurrence_service import (
     compute_next_occurrence,
     compute_repost_time,
@@ -91,10 +92,6 @@ def test_integration_event_reschedule_and_repost_calculation():
 @pytest.mark.asyncio
 async def test_integration_series_resolution_to_batch_cleanup():
     """Integration: Series event resolution -> multi-item matched retrieval -> cleanup pipeline."""
-    from unittest.mock import MagicMock
-
-    from services.event_service import remove_events_with_cleanup, resolve_target_events
-
     ev1 = {"event_id": "EV-SERIES-1", "guild_id": "999", "config_name": "mythic_plus", "channel_id": 111, "message_id": 222}
     ev2 = {"event_id": "EV-SERIES-2", "guild_id": "999", "config_name": "mythic_plus", "channel_id": 111, "message_id": 333}
 
@@ -166,8 +163,10 @@ async def test_integration_event_with_multi_reminders_lifecycle():
     mock_pool.fetchval = AsyncMock(return_value=3) # 3 pending
     mock_pool.execute = AsyncMock()
 
-    with patch("database.repositories.reminders.get_pool", return_value=mock_pool):
-        with patch("database.repositories.reminders.get_event_reminders", return_value=[]):
-            await replace_event_reminders("EVT-100", slots)
-            assert mock_conn.execute.call_count == 4 # 1 delete + 3 inserts
-            mock_pool.execute.assert_called_once()
+    with (
+        patch("database.repositories.reminders.get_pool", return_value=mock_pool),
+        patch("database.repositories.reminders.get_event_reminders", return_value=[]),
+    ):
+        await replace_event_reminders("EVT-100", slots)
+        assert mock_conn.execute.call_count == 4 # 1 delete + 3 inserts
+        mock_pool.execute.assert_called_once()

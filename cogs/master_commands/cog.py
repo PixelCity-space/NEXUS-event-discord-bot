@@ -1,16 +1,20 @@
 import platform
+
 import discord
 from discord import app_commands, ui
 from discord.ext import commands
+
 import database
-from utils.auth import is_master
-from utils.i18n import t
-from utils.logger import log
-from utils.config import config
-from utils.templates import ICON_SET_TEMPLATES, get_template_data
 from cogs.emoji_wizard import EmojiWizardView
 from cogs.event_ui import load_custom_sets
+from utils.auth import is_master
+from utils.config import config
+from utils.i18n import t
+from utils.logger import log
+from utils.templates import ICON_SET_TEMPLATES, get_template_data
+
 from .views.presence_menu import MasterPresenceView
+
 
 @app_commands.check(is_master)
 class MasterCommands(commands.GroupCog, name="master"):
@@ -85,7 +89,8 @@ class MasterCommands(commands.GroupCog, name="master"):
             
             count = 0
             for tid, tmpl in ICON_SET_TEMPLATES.items():
-                name = t(tmpl.get("label_key"), guild_id=None) if "label_key" in tmpl else tid
+                label_key = tmpl.get("label_key")
+                name = t(str(label_key), guild_id=None) if label_key else tid
                 data = get_template_data(tid)
                 if data:
                     await database.save_global_emoji_set(tid, name, data)

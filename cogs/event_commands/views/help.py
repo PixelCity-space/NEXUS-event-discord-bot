@@ -1,12 +1,14 @@
 import discord
 from discord import ui
-from utils.i18n import t
+
 from utils.emoji_utils import make_button
+from utils.i18n import t
+
 
 class HelpView(ui.LayoutView):
     """View displaying an interactive command guide and support information."""
     
-    def __init__(self, bot, guild_id: int):
+    def __init__(self, bot, guild_id: int | None):
         super().__init__(timeout=300)
         self.bot = bot
         self.guild_id = guild_id
@@ -15,9 +17,9 @@ class HelpView(ui.LayoutView):
         self.clear_items()
         gid = self.guild_id
 
-        async def close_cb(it: discord.Interaction):
-            await it.response.defer()
-            await it.delete_original_response()
+        async def close_cb(interaction: discord.Interaction):
+            await interaction.response.defer()
+            await interaction.delete_original_response()
         close_btn = make_button(label=t("BTN_CLOSE", guild_id=gid), style=discord.ButtonStyle.secondary)
         close_btn.callback = close_cb
 

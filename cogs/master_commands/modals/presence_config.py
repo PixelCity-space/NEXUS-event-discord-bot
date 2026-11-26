@@ -1,9 +1,13 @@
 import json
 import uuid
+from typing import Any
+
 import discord
 from discord import ui
+
 import database
 from utils.i18n import t
+
 
 class PresenceConfigModal(ui.Modal):
     """Modal to configure bot presence rotation interval and mode."""
@@ -33,9 +37,14 @@ class PresenceConfigModal(ui.Modal):
             mode_val = "random"
 
         db_presence = await database.get_global_setting("bot_presence_list")
-        config = json.loads(db_presence) if db_presence else {"statuses": []}
-        if isinstance(config, list):
-            config = {"statuses": [{"id": str(uuid.uuid4()), "type": "watching", "text": txt} for txt in config]}
+        raw_cfg = json.loads(db_presence) if db_presence else {"statuses": []}
+        config: dict[str, Any]
+        if isinstance(raw_cfg, list):
+            config = {"statuses": [{"id": str(uuid.uuid4()), "type": "watching", "text": txt} for txt in raw_cfg]}
+        elif isinstance(raw_cfg, dict):
+            config = raw_cfg
+        else:
+            config = {"statuses": []}
         
         config["time"] = time_val
         config["mode"] = mode_val

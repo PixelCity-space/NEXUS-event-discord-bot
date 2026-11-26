@@ -1,10 +1,14 @@
 import json
+
 import discord
 from discord import ui
+
 import database
+from utils.emoji_utils import parse_emoji_config, slugify
 from utils.emojis import ERROR
 from utils.i18n import t
-from utils.emoji_utils import slugify, parse_emoji_config
+from utils.templates import load_custom_sets
+
 
 class EditEmojiSetModal(ui.Modal):
     """Modal to create, clone, or edit custom emoji sets."""
@@ -75,20 +79,22 @@ class EditEmojiSetModal(ui.Modal):
         self.add_item(self.row_limit)
         self.add_item(self.mgmt_input)
 
-    async def on_submit(self, interaction: discord.Interaction):
+    async def on_submit(self, interaction: discord.Interaction) -> None:
         try:
             row_l = int(self.row_limit.value)
             if not (1 <= row_l <= 5):
                 raise ValueError("row limit out of range")
         except (ValueError, TypeError):
-            return await interaction.response.send_message(t("ERR_ROW_LIMIT", guild_id=self.wizard_view.guild_id), ephemeral=True)
+            await interaction.response.send_message(t("ERR_ROW_LIMIT", guild_id=self.wizard_view.guild_id), ephemeral=True)
+            return
 
         show_m = (self.mgmt_input.value.strip().lower() in [t("LBL_YES", guild_id=self.wizard_view.guild_id).lower(), "yes", "igen", "y", "i"])
 
         try:
             new_opts, p_count = parse_emoji_config(self.opts_input.value)
         except Exception as e:
-            return await interaction.response.send_message(f"{ERROR} {e}", ephemeral=True)
+            await interaction.response.send_message(f"{ERROR} {e}", ephemeral=True)
+            return
 
         new_data = {
             "options": new_opts,
@@ -114,7 +120,6 @@ class EditEmojiSetModal(ui.Modal):
         
         if self.wizard_view.is_global:
             await database.save_global_emoji_set(tid, self.name_input.value, new_data)
-            from cogs.event_ui import load_custom_sets
             await load_custom_sets()
             msg = t("MSG_GLOBAL_SAVED", guild_id=self.wizard_view.guild_id)
         else:

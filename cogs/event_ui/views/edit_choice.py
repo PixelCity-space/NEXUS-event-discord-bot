@@ -1,7 +1,13 @@
 import discord
+
 from utils.emoji_utils import make_button
 from utils.i18n import t
+from utils.view_registry import register_view
 
+from .dynamic_card import DynamicEventView
+
+
+@register_view("edit_choice")
 class EditChoiceView(discord.ui.View):
     """Prompt view to choose between editing a single instance or the entire series."""
     
@@ -23,12 +29,10 @@ class EditChoiceView(discord.ui.View):
 
     async def edit_single_callback(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
-        from .dynamic_card import DynamicEventView
         await DynamicEventView(self.bot, self.event_id)._open_wizard(interaction, self.db_event)
 
     async def edit_series_callback(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
-        from .dynamic_card import DynamicEventView
         await DynamicEventView(self.bot, self.event_id)._open_wizard(
             interaction, self.db_event, bulk_ids=[ev['event_id'] for ev in self.series_events]
         )

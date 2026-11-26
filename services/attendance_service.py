@@ -1,11 +1,14 @@
 import asyncio
-from typing import Any, Optional
+from typing import Any
+
 import discord
 from discord import app_commands
+
 import database
-from utils.lobby_utils import positive_status_ids
 from utils.i18n import t
+from utils.lobby_utils import positive_status_ids
 from utils.templates import get_active_set
+
 
 async def get_eligible_attendance_participants(
     event_id: str,
@@ -24,8 +27,7 @@ async def get_eligible_attendance_participants(
             pos_ids.add(opt["id"])
     pos_ids.add("accepted")
 
-    eligible = [dict(r) for r in rsvps if r["status"] in pos_ids]
-    return eligible
+    return [dict(r) for r in rsvps if r["status"] in pos_ids]
 
 def calculate_attendance_stats(participants: list[dict[str, Any]]) -> tuple[int, int, float]:
     """
@@ -43,7 +45,7 @@ def calculate_attendance_stats(participants: list[dict[str, Any]]) -> tuple[int,
 
 async def toggle_user_attendance(
     event_id: str,
-    user_id: int,
+    user_id: int | str,
     current_attendance: str,
 ) -> str:
     """
@@ -56,41 +58,48 @@ async def toggle_user_attendance(
 
 async def resolve_member_names_batch(
     bot: discord.Client,
-    guild_id: Optional[str],
+    guild_id: int | str | None,
     user_ids: list[str],
     name_cache: dict[str, str],
+    guild: discord.Guild | None = None,
 ) -> dict[str, str]:
     """
     Resolves Discord member display names in parallel for uncached user IDs.
     """
     missing_ids = [str(uid) for uid in user_ids if str(uid) not in name_cache]
-    if not missing_ids or not guild_id:
+    if not missing_ids or (not guild_id and guild is None):
         return name_cache
 
-    try:
-        gid_int = int(guild_id)
-    except (ValueError, TypeError):
+    resolved_guild = guild
+    gid_int: int | None = None
+    if guild_id is not None:
+        try:
+            gid_int = int(guild_id)
+        except (ValueError, TypeError):
+            if resolved_guild is None:
+                return name_cache
+
+    if resolved_guild is None and gid_int is not None:
+        resolved_guild = bot.get_guild(gid_int)
+    if not resolved_guild:
         return name_cache
 
-    guild = bot.get_guild(gid_int)
-    if not guild:
-        return name_cache
-
+    err_gid = str(gid_int) if gid_int is not None else str(resolved_guild.id)
     fetch_sem = asyncio.Semaphore(3)
 
     async def fetch(uid: str):
         try:
             # Fast path: check local Discord.py guild member cache without holding semaphore
-            mem = guild.get_member(int(uid))
+            mem = resolved_guild.get_member(int(uid))
             if mem:
                 return uid, mem.display_name
 
             # Slow path: fetch from Discord REST API with rate-limiting semaphore
             async with fetch_sem:
-                mem = await guild.fetch_member(int(uid))
+                mem = await resolved_guild.fetch_member(int(uid))
                 return uid, mem.display_name
         except Exception:
-            return uid, t("LBL_USER_DEFAULT", guild_id=str(gid_int)).replace("{uid}", str(uid))
+            return uid, t("LBL_USER_DEFAULT", guild_id=err_gid).replace("{uid}", str(uid))
 
     results = await asyncio.gather(*(fetch(uid) for uid in missing_ids))
     for uid, name in results:
@@ -99,7 +108,7 @@ async def resolve_member_names_batch(
     return name_cache
 
 async def search_attendance_events_autocomplete(
-    guild_id: Optional[str],
+    guild_id: int | str | None,
     current: str,
 ) -> list[app_commands.Choice[str]]:
     """

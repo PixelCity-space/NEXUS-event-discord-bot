@@ -1,5 +1,7 @@
 from discord import ui
+
 from utils.i18n import t
+
 
 def build_header_section(view) -> list[ui.Item]:
     """Builds the title, subtitles, channel warning, and steps completion status."""

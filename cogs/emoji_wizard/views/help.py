@@ -1,8 +1,10 @@
 import discord
 from discord import ui
+
+from utils.emoji_utils import make_button
 from utils.i18n import t
 from utils.logger import log
-from utils.emoji_utils import make_button
+
 
 class EmojiHelpView(ui.LayoutView):
     """Ephemeral help guide for the custom emoji & role sets configuration."""

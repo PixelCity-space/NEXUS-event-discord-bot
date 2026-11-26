@@ -1,11 +1,14 @@
-from typing import Union
+
 import discord
 from discord.ext import commands
-import database
-from utils.logger import log
-from utils.config import config
 
-async def is_admin(ctx_or_int: Union[discord.Interaction, commands.Context]) -> bool:
+import database
+from utils.cache import guild_cache
+from utils.config import config
+from utils.logger import log
+
+
+async def is_admin(ctx_or_int: discord.Interaction | commands.Context) -> bool:
     """
     Centralized check to see if a user has administrative powers.
     Supports both discord.Interaction and commands.Context.
@@ -38,14 +41,19 @@ async def is_admin(ctx_or_int: Union[discord.Interaction, commands.Context]) -> 
         return False
 
     # 0. Bot Owner always has access and bypasses all restrictions
-    if await bot.is_owner(user):
+    is_owner_fn = getattr(bot, "is_owner", None)
+    if callable(is_owner_fn) and await is_owner_fn(user):
         return True
 
     if not guild_id:
         return False
 
-    # Fetch guild settings for auth
-    settings = await database.get_all_guild_settings(guild_id)
+    # Fetch guild settings for auth (reuse warm guild_cache when available)
+    cached_guild = guild_cache.get_sync(str(guild_id))
+    if isinstance(cached_guild, dict) and isinstance(cached_guild.get("settings"), dict):
+        settings = cached_guild["settings"]
+    else:
+        settings = await database.get_all_guild_settings(guild_id)
     
     admin_roles_str = settings.get("admin_role_ids", "")
     admin_channels_str = settings.get("admin_channel_ids", "")
@@ -57,28 +65,30 @@ async def is_admin(ctx_or_int: Union[discord.Interaction, commands.Context]) -> 
             return False
 
     # 2. Server-wide Administrator has access (if channel check passed)
-    if hasattr(user, "guild_permissions") and user.guild_permissions.administrator:
+    guild_perms = getattr(user, "guild_permissions", None)
+    if guild_perms and getattr(guild_perms, "administrator", False):
         return True
 
     # 3. Check Explicit Roles
-    if admin_roles_str and hasattr(user, "roles"):
+    user_roles = getattr(user, "roles", None)
+    if admin_roles_str and user_roles:
         allowed_roles = [r.strip() for r in admin_roles_str.split(",") if r.strip().isdigit()]
-        user_role_ids = [str(r.id) for r in user.roles]
+        user_role_ids = [str(r.id) for r in user_roles]
         if any(role_id in allowed_roles for role_id in user_role_ids):
             return True
 
     # 4. Fallback to config.json for initial setup (if no roles/channels configured in DB)
-    if not admin_roles_str and hasattr(user, "roles"):
+    if not admin_roles_str and user_roles:
         try:
             config_role = str(config.get("admin_role_id", ""))
-            if config_role and any(str(r.id) == config_role for r in user.roles):
+            if config_role and any(str(r.id) == config_role for r in user_roles):
                 return True
         except Exception as e:
             log.debug("is_admin config fallback: %s", e)
 
     return False
 
-async def is_master(ctx_or_int: Union[discord.Interaction, commands.Context]) -> bool:
+async def is_master(ctx_or_int: discord.Interaction | commands.Context) -> bool:
     """
     Strictest check: Only allows access if the guild is in config.master_guild_ids
     OR if the user is the Bot Owner.
@@ -95,7 +105,8 @@ async def is_master(ctx_or_int: Union[discord.Interaction, commands.Context]) ->
         return False
 
     # 0. Bot Owner always has access
-    if await bot.is_owner(user):
+    is_owner_fn = getattr(bot, "is_owner", None)
+    if callable(is_owner_fn) and await is_owner_fn(user):
         return True
 
     if not guild_id:
@@ -109,7 +120,7 @@ async def is_master(ctx_or_int: Union[discord.Interaction, commands.Context]) ->
     return False
 
 
-async def is_owner(ctx_or_int: Union[discord.Interaction, commands.Context]) -> bool:
+async def is_owner(ctx_or_int: discord.Interaction | commands.Context) -> bool:
     """
     Absolute highest authority check: Returns True ONLY if the invoking user is the Bot Owner.
     Required for dangerous global operations like global command tree clearing and global sync.
@@ -130,5 +141,6 @@ async def is_owner(ctx_or_int: Union[discord.Interaction, commands.Context]) -> 
     if not user or not bot:
         return False
 
-    return bool(await bot.is_owner(user))
+    is_owner_fn = getattr(bot, "is_owner", None)
+    return bool(callable(is_owner_fn) and await is_owner_fn(user))
 

@@ -79,9 +79,12 @@ async def test_event_history_view_building_and_pagination(mock_bot, mock_interac
 
     # Test pagination: find the container ActionRow containing prev/next buttons
     container = view.children[0]
+    assert isinstance(container, discord.ui.Container)
     action_rows = [item for item in container.children if isinstance(item, discord.ui.ActionRow)]
     pagination_row = action_rows[-1]
     prev_btn, next_btn = pagination_row.children[0], pagination_row.children[1]
+    assert isinstance(prev_btn, discord.ui.Button)
+    assert isinstance(next_btn, discord.ui.Button)
 
     # Trigger next page
     await next_btn.callback(mock_interaction)
@@ -140,9 +143,12 @@ async def test_my_events_view_building_and_pagination(mock_bot, mock_interaction
     assert len(view.children) > 0
 
     container = view.children[0]
+    assert isinstance(container, discord.ui.Container)
     action_rows = [item for item in container.children if isinstance(item, discord.ui.ActionRow)]
     pagination_row = action_rows[-1]
     prev_btn, next_btn = pagination_row.children[0], pagination_row.children[1]
+    assert isinstance(prev_btn, discord.ui.Button)
+    assert isinstance(next_btn, discord.ui.Button)
 
     # Next page
     await next_btn.callback(mock_interaction)

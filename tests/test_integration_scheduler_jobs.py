@@ -83,19 +83,21 @@ async def test_integration_scheduler_recurring_repost_spawn():
     mock_channel.send = AsyncMock(return_value=mock_msg)
     bot.get_channel.return_value = mock_channel
 
-    with patch("database.update_event_status", new_callable=AsyncMock) as mock_status:
-        with patch("database.create_active_event", new_callable=AsyncMock) as mock_create:
-            with patch("database.set_event_message", new_callable=AsyncMock) as mock_msg_set:
-                with patch("cogs.scheduler_task.jobs.recurring.load_guild_translations", new_callable=AsyncMock):
-                    with patch("cogs.event_ui.DynamicEventView.prepare", new_callable=AsyncMock):
-                        with patch("utils.templates.get_event_conf", return_value={"title": "Weekly Raid"}):
-                            await handle_reposting(bot, db_event, now)
-                            # 1. Old instance closed
-                            mock_status.assert_called_once_with("EVT-OLD-1", EventStatus.CLOSED)
-                            # 2. New instance created
-                            mock_create.assert_called_once()
-                            # 3. Message ID updated
-                            mock_msg_set.assert_called_once()
+    with (
+        patch("database.update_event_status", new_callable=AsyncMock) as mock_status,
+        patch("database.create_active_event", new_callable=AsyncMock) as mock_create,
+        patch("database.set_event_message", new_callable=AsyncMock) as mock_msg_set,
+        patch("cogs.scheduler_task.jobs.recurring.load_guild_translations", new_callable=AsyncMock),
+        patch("cogs.event_ui.DynamicEventView.prepare", new_callable=AsyncMock),
+        patch("utils.templates.get_event_conf", return_value={"title": "Weekly Raid"}),
+    ):
+        await handle_reposting(bot, db_event, now)
+        # 1. Old instance closed
+        mock_status.assert_called_once_with("EVT-OLD-1", EventStatus.CLOSED)
+        # 2. New instance created
+        mock_create.assert_called_once()
+        # 3. Message ID updated
+        mock_msg_set.assert_called_once()
 
 @pytest.mark.asyncio
 async def test_integration_scheduler_recurring_repost_fetch_channel_fallback():
@@ -189,11 +191,13 @@ async def test_integration_scheduler_role_cleanup_job():
     mock_pool = MagicMock()
     mock_pool.execute = AsyncMock()
 
-    with patch("database.repositories.events.get_pool", return_value=mock_pool):
-        with patch("database.get_pool", return_value=mock_pool):
-            await check_role_cleanup(bot, db_event, now)
-            role.delete.assert_called_once()
-            mock_pool.execute.assert_called_once()
+    with (
+        patch("database.repositories.events.get_pool", return_value=mock_pool),
+        patch("database.get_pool", return_value=mock_pool),
+    ):
+        await check_role_cleanup(bot, db_event, now)
+        role.delete.assert_called_once()
+        mock_pool.execute.assert_called_once()
 
 @pytest.mark.asyncio
 async def test_integration_scheduler_role_cleanup_missing_permissions_preserves_db():

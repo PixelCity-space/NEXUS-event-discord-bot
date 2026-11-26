@@ -1,16 +1,20 @@
 import discord
 from discord import ui
-from utils.i18n import t
-from utils.emoji_utils import make_select_option, make_button
+
+from utils.emoji_utils import make_button, make_select_option
 from utils.extra_data import parse_extra_data
+from utils.i18n import t
+from utils.templates import get_active_set
+
 from ..modals import (
-    RoleLimitsModal,
-    NotificationSettingsModal,
-    RsvpRolesModal,
     AdvancedSettingsModal,
-    CreatorModal,
     ColorModal,
+    CreatorModal,
+    NotificationSettingsModal,
+    RoleLimitsModal,
+    RsvpRolesModal,
 )
+
 
 def build_settings_section(view) -> list[ui.Item]:
     """Builds the advanced participation and configuration settings accordion."""
@@ -23,16 +27,15 @@ def build_settings_section(view) -> list[ui.Item]:
     ]
 
     # Role Limits Button
-    async def role_cb(it: discord.Interaction):
-        from cogs.event_ui import get_active_set
+    async def role_cb(interaction: discord.Interaction):
         active_set = get_active_set(view.data.get("icon_set", "standard"))
-        await it.response.send_modal(RoleLimitsModal(view, active_set))
+        await interaction.response.send_modal(RoleLimitsModal(view, active_set))
     role_btn = make_button(label=t("BTN_ROLE_LIMITS", guild_id=view.guild_id), style=discord.ButtonStyle.gray)
     role_btn.callback = role_cb
 
     # Allowed RSVP Roles Button
-    async def rsvp_roles_cb(it: discord.Interaction):
-        await it.response.send_modal(RsvpRolesModal(view))
+    async def rsvp_roles_cb(interaction: discord.Interaction):
+        await interaction.response.send_modal(RsvpRolesModal(view))
     rsvp_roles_btn = make_button(label=t("BTN_RSVP_ROLES", guild_id=view.guild_id), style=discord.ButtonStyle.gray)
     rsvp_roles_btn.callback = rsvp_roles_cb
 
@@ -40,27 +43,27 @@ def build_settings_section(view) -> list[ui.Item]:
         items.append(ui.ActionRow(role_btn, rsvp_roles_btn))
     else:
         # Waiting list limit button
-        async def wait_limit_cb(it: discord.Interaction):
-            await it.response.send_modal(AdvancedSettingsModal(view))
+        async def wait_limit_cb(interaction: discord.Interaction):
+            await interaction.response.send_modal(AdvancedSettingsModal(view))
         wait_limit_btn = make_button(label=t("LBL_WAITLIST_LIMIT", guild_id=view.guild_id), style=discord.ButtonStyle.gray)
         wait_limit_btn.callback = wait_limit_cb
 
         # Waiting list toggle button
-        async def wait_cb(it: discord.Interaction):
+        async def wait_cb(interaction: discord.Interaction):
             has_global_cap = int(view.data.get("max_accepted") or 0) > 0
             extra_dto = parse_extra_data(view.data.get("extra_data"))
             has_role_cap = any(int(v) > 0 for v in extra_dto.role_limits.values())
 
-            if not has_global_cap and not has_role_cap:
-                if not view.data.get("use_waiting_list", False):
-                    return await it.response.send_message(
-                        t("ERR_WAITLIST_NO_CAP", guild_id=view.guild_id),
-                        ephemeral=True,
-                    )
+            if not has_global_cap and not has_role_cap and not view.data.get("use_waiting_list", False):
+                await interaction.response.send_message(
+                    t("ERR_WAITLIST_NO_CAP", guild_id=view.guild_id),
+                    ephemeral=True,
+                )
+                return
 
             view.data["use_waiting_list"] = not view.data.get("use_waiting_list", False)
             await view.save_to_draft()
-            await view.refresh_message(it)
+            await view.refresh_message(interaction)
 
         use_waiting = view.data.get("use_waiting_list", False)
         wait_btn = make_button(
@@ -76,10 +79,10 @@ def build_settings_section(view) -> list[ui.Item]:
     items.append(ui.TextDisplay(f"**{t('LBL_ADV_CAT_CONFIG', guild_id=view.guild_id)}**"))
 
     # Temp Role Toggle Button
-    async def temp_role_cb(it: discord.Interaction):
+    async def temp_role_cb(interaction: discord.Interaction):
         view.data["use_temp_role"] = not view.data.get("use_temp_role", False)
         await view.save_to_draft()
-        await view.refresh_message(it)
+        await view.refresh_message(interaction)
     use_temp = view.data.get("use_temp_role", False)
     temp_role_btn = make_button(
         label=t("LBL_WIZ_TEMP_ROLE", guild_id=view.guild_id) + (f": {t('LBL_TEMP_ROLE_ON', guild_id=view.guild_id)}" if use_temp else f": {t('LBL_TEMP_ROLE_OFF', guild_id=view.guild_id)}"),
@@ -88,10 +91,10 @@ def build_settings_section(view) -> list[ui.Item]:
     temp_role_btn.callback = temp_role_cb
 
     # Discussion Thread Toggle Button
-    async def thread_cb(it: discord.Interaction):
+    async def thread_cb(interaction: discord.Interaction):
         view.data["use_threads"] = not view.data.get("use_threads", False)
         await view.save_to_draft()
-        await view.refresh_message(it)
+        await view.refresh_message(interaction)
     use_threads = view.data.get("use_threads", False)
     thread_btn = make_button(
         label=t("LBL_WIZ_THREADS", guild_id=view.guild_id) + (f": {t('LBL_THREADS_ON', guild_id=view.guild_id)}" if use_threads else f": {t('LBL_THREADS_OFF', guild_id=view.guild_id)}"),
@@ -100,21 +103,21 @@ def build_settings_section(view) -> list[ui.Item]:
     thread_btn.callback = thread_cb
 
     # Creator Button
-    async def creator_cb(it: discord.Interaction):
-        await it.response.send_modal(CreatorModal(view))
+    async def creator_cb(interaction: discord.Interaction):
+        await interaction.response.send_modal(CreatorModal(view))
     creator_btn = make_button(label=t("LBL_WIZ_CREATOR", guild_id=view.guild_id), style=discord.ButtonStyle.gray)
     creator_btn.callback = creator_cb
 
     # Notification / Messages Button
-    async def msg_cb(it: discord.Interaction):
-        await it.response.send_modal(NotificationSettingsModal(view))
+    async def msg_cb(interaction: discord.Interaction):
+        await interaction.response.send_modal(NotificationSettingsModal(view))
     msg_btn = make_button(label=t("BTN_MESSAGES", guild_id=view.guild_id), style=discord.ButtonStyle.gray)
     msg_btn.callback = msg_cb
 
     items.append(ui.ActionRow(temp_role_btn, thread_btn, creator_btn, msg_btn))
 
     # Color Dropdown Selection
-    cur_color_raw = view.data.get("color", "0x40c4ff")
+    cur_color_raw = str(view.data.get("color") or "0x40c4ff")
     cur_color = cur_color_raw.lower().strip().replace("#", "0x")
     if not cur_color.startswith("0x"):
         cur_color = "0x" + cur_color
@@ -130,15 +133,15 @@ def build_settings_section(view) -> list[ui.Item]:
         make_select_option(label=t("COLOR_CUSTOM", guild_id=view.guild_id), value="custom", default=(not is_preset))
     ]
     color_sel = ui.Select(placeholder=t("SEL_COLOR", guild_id=view.guild_id), options=color_opts)
-    async def color_cb(it: discord.Interaction):
+    async def color_cb(interaction: discord.Interaction):
         val = color_sel.values[0]
         if val == "custom":
-            await it.response.send_modal(ColorModal(view, cur_color))
+            await interaction.response.send_modal(ColorModal(view, cur_color))
         else:
-            await it.response.defer()
+            await interaction.response.defer()
             view.data["color"] = val
             await view.save_to_draft()
-            await view.refresh_message(it)
+            await view.refresh_message(interaction)
     color_sel.callback = color_cb
 
     items.append(ui.TextDisplay(t("LBL_CHOOSE_COLOR", guild_id=view.guild_id)))
@@ -154,16 +157,17 @@ def build_settings_section(view) -> list[ui.Item]:
             make_select_option(label=t("SEL_NOTIFY_BOTH", guild_id=view.guild_id), value="both", default=(cur_promo_type == "both"))
         ]
         promo_type_sel = ui.Select(placeholder=t("LBL_PROMOTION_NOTIFY", guild_id=view.guild_id), options=promo_type_opts)
-        async def promo_type_cb(it: discord.Interaction):
+        async def promo_type_cb(interaction: discord.Interaction):
             if not view.data.get("use_waiting_list", False):
-                return await it.response.send_message(
+                await interaction.response.send_message(
                     t("ERR_WAITLIST_DISABLED_PROMO", guild_id=view.guild_id),
                     ephemeral=True
                 )
-            await it.response.defer()
+                return
+            await interaction.response.defer()
             view.data["notify_promotion"] = promo_type_sel.values[0]
             await view.save_to_draft()
-            await view.refresh_message(it)
+            await view.refresh_message(interaction)
         promo_type_sel.callback = promo_type_cb
 
         items.append(ui.TextDisplay(t("LBL_CHOOSE_PROMO_NOTIFY", guild_id=view.guild_id)))

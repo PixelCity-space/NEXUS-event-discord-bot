@@ -1,5 +1,7 @@
-from typing import Optional, Any
-from ..connection import get_pool, MAX_EVENT_REMINDERS
+from typing import Any
+
+from ..connection import MAX_EVENT_REMINDERS, get_pool
+
 
 def normalize_reminders_for_store(data: dict) -> list[dict[str, Any]]:
     """Parses offsets and messages into a list of dict objects for DB storage."""
@@ -46,7 +48,7 @@ def normalize_reminders_for_store(data: dict) -> list[dict[str, Any]]:
         })
     return out
 
-def normalize_reminder_message_for_store(data: dict) -> Optional[str]:
+def normalize_reminder_message_for_store(data: dict) -> str | None:
     """Optional shared reminder message body."""
     m = data.get("reminder_message")
     if m is None:
@@ -138,14 +140,8 @@ async def replace_event_reminders(event_id: str, reminders: list[dict[str, Any]]
         event_id,
     )
 
-async def mark_reminder_slot_sent(event_id: str, slot_idx: int) -> None:
-    """Marks a specific reminder slot as sent, updating active_events if all are sent."""
-    pool = await get_pool()
-    await pool.execute(
-        "UPDATE event_reminders SET sent = 1 WHERE event_id = $1 AND slot_idx = $2",
-        event_id,
-        slot_idx,
-    )
+async def _sync_reminder_sent_flag(pool: Any, event_id: str) -> None:
+    """Updates active_events.reminder_sent based on remaining unsent slots."""
     pending = await pool.fetchval(
         "SELECT COUNT(*) FROM event_reminders WHERE event_id = $1 AND sent = 0",
         event_id,
@@ -155,6 +151,30 @@ async def mark_reminder_slot_sent(event_id: str, slot_idx: int) -> None:
             "UPDATE active_events SET reminder_sent = 1 WHERE event_id = $1", event_id
         )
 
+
+async def mark_reminder_slot_sent(event_id: str, slot_idx: int) -> None:
+    """Marks a specific reminder slot as sent, updating active_events if all are sent."""
+    pool = await get_pool()
+    await pool.execute(
+        "UPDATE event_reminders SET sent = 1 WHERE event_id = $1 AND slot_idx = $2",
+        event_id,
+        slot_idx,
+    )
+    await _sync_reminder_sent_flag(pool, event_id)
+
+
+async def mark_reminder_slots_sent(event_id: str, slot_indices: list[int]) -> None:
+    """Marks multiple reminder slots as sent in a single query."""
+    if not slot_indices:
+        return
+    pool = await get_pool()
+    await pool.execute(
+        "UPDATE event_reminders SET sent = 1 WHERE event_id = $1 AND slot_idx = ANY($2::smallint[])",
+        event_id,
+        [int(s) for s in slot_indices],
+    )
+    await _sync_reminder_sent_flag(pool, event_id)
+
 async def mark_all_reminder_slots_sent(event_id: str) -> None:
     """Marks all reminder slots as sent for an event."""
     pool = await get_pool()
@@ -163,7 +183,7 @@ async def mark_all_reminder_slots_sent(event_id: str) -> None:
         "UPDATE active_events SET reminder_sent = 1 WHERE event_id = $1", event_id
     )
 
-async def mark_reminder_sent(event_id: str, guild_id: Optional[str] = None) -> None:
+async def mark_reminder_sent(event_id: str, guild_id: int | str | None = None) -> None:
     """Legacy reminder sent flag update on active_events."""
     pool = await get_pool()
     if guild_id:

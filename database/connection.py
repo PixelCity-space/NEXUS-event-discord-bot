@@ -1,8 +1,11 @@
-from typing import Optional, AsyncIterator
-from contextlib import asynccontextmanager
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
+
 import asyncpg
+
 from utils.logger import log
 
 DEFAULT_TIMEZONE: str = 'UTC'
@@ -16,8 +19,8 @@ class DatabaseManager:
     Encapsulates connection state and supports dependency injection and test mocking.
     """
 
-    def __init__(self, pool: Optional[asyncpg.Pool] = None) -> None:
-        self._pool: Optional[asyncpg.Pool] = pool
+    def __init__(self, pool: asyncpg.Pool | None = None) -> None:
+        self._pool: asyncpg.Pool | None = pool
 
     @property
     def is_initialized(self) -> bool:
@@ -35,7 +38,7 @@ class DatabaseManager:
         return self._pool
 
     @asynccontextmanager
-    async def acquire(self) -> AsyncIterator[asyncpg.Connection]:
+    async def acquire(self) -> AsyncIterator[Any]:
         """Acquires a connection from the pool as an async context manager."""
         pool = self.get_pool()
         async with pool.acquire() as conn:
@@ -49,7 +52,7 @@ class DatabaseManager:
             self._pool = None
             log.info("PostgreSQL connection pool closed.")
 
-    async def run_migrations(self, conn: Optional[asyncpg.Connection] = None) -> None:
+    async def run_migrations(self, conn: Any | None = None) -> None:
         """Discovers and applies pending SQL migrations in atomic transactions."""
         if conn is not None:
             await self._execute_migrations(conn)
@@ -57,7 +60,7 @@ class DatabaseManager:
             async with self.acquire() as connection:
                 await self._execute_migrations(connection)
 
-    async def _execute_migrations(self, conn: asyncpg.Connection) -> None:
+    async def _execute_migrations(self, conn: Any) -> None:
         # 1. Ensure schema_migrations table exists
         await conn.execute("""
             CREATE TABLE IF NOT EXISTS schema_migrations (

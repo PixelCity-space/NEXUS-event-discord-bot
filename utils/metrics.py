@@ -1,8 +1,11 @@
 import sys
 import time
 from collections import defaultdict
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 import discord
+
+import database
 
 
 class MetricsRegistry:
@@ -13,10 +16,10 @@ class MetricsRegistry:
 
     def __init__(self) -> None:
         self.start_time: float = time.time()
-        self._command_counts: Dict[tuple[str, str], int] = defaultdict(int)
-        self._error_counts: Dict[str, int] = defaultdict(int)
-        self._reminder_counts: Dict[str, int] = defaultdict(int)
-        self._rsvp_counts: Dict[str, int] = defaultdict(int)
+        self._command_counts: dict[tuple[str, str], int] = defaultdict(int)
+        self._error_counts: dict[str, int] = defaultdict(int)
+        self._reminder_counts: dict[str, int] = defaultdict(int)
+        self._rsvp_counts: dict[str, int] = defaultdict(int)
 
     def record_command(self, command: str, status: str = "success") -> None:
         """Records a command invocation with outcome status."""
@@ -41,13 +44,13 @@ class MetricsRegistry:
 
     async def generate_prometheus_metrics(
         self,
-        bot: Optional[discord.Client] = None,
-        db_stats: Optional[Dict[str, Any]] = None,
+        bot: discord.Client | None = None,
+        db_stats: dict[str, Any] | None = None,
     ) -> str:
         """
         Builds a standard Prometheus metrics exposition payload.
         """
-        lines: List[str] = []
+        lines: list[str] = []
 
         # 1. Info Metric
         lines.append("# HELP nexus_info Bot metadata and environment info.")
@@ -104,7 +107,6 @@ class MetricsRegistry:
 
         # 5. Database Connection Pool Metrics
         try:
-            import database
             if hasattr(database, "db_manager") and database.db_manager.is_initialized:
                 pool = database.db_manager.get_pool()
                 size = getattr(pool, "_size", 0)

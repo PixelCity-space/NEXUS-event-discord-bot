@@ -1,7 +1,9 @@
 import os
-from typing import Any, Optional, List
+from typing import Any
+
 from utils.jsonc import load_jsonc
 from utils.logger import log
+
 
 class Config:
     def __init__(self):
@@ -22,7 +24,7 @@ class Config:
             self._data = {}
 
     @property
-    def premium_guild_ids(self) -> List[int]:
+    def premium_guild_ids(self) -> list[int]:
         # Environment variable override (comma-separated IDs)
         env_val = os.getenv("PREMIUM_GUILD_IDS")
         if env_val:
@@ -34,7 +36,7 @@ class Config:
         return [int(gid) for gid in ids]
 
     @property
-    def master_guild_ids(self) -> List[int]:
+    def master_guild_ids(self) -> list[int]:
         # Environment variable override (comma-separated IDs)
         env_val = os.getenv("MASTER_GUILD_IDS")
         if env_val:
@@ -65,7 +67,7 @@ class Config:
     def wizard_timeout(self) -> int:
         return self._data.get("globals", {}).get("wizard_timeout", 600)
 
-    def get(self, key: str, default: Optional[Any] = None) -> Any:
+    def get(self, key: str, default: Any | None = None) -> Any:
         return self._data.get(key, default)
 
 # Global singleton config instance

@@ -38,7 +38,7 @@ def test_integration_i18n_template_language_setting_priority():
 
 def test_integration_template_data_all_standard_templates():
     """Integration: Verify data integrity, button limits, and positive counts across all standard icon sets."""
-    for tmpl_id in ICON_SET_TEMPLATES.keys():
+    for tmpl_id in ICON_SET_TEMPLATES:
         data = get_template_data(tmpl_id)
         assert data is not None
         assert "options" in data

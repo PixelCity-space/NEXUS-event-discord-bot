@@ -1,10 +1,15 @@
-from typing import Optional, Any, Union, Tuple
+import contextlib
 import re
+from typing import Any
+
 import discord
+
 from utils.emojis import get_all_emojis
+
 from .text_utils import slugify
 
-def parse_emoji_config(text_value: str) -> Tuple[list[dict[str, Any]], int]:
+
+def parse_emoji_config(text_value: str) -> tuple[list[dict[str, Any]], int]:
     """Parses a text block into a list of option dicts.
     Format: Emoji | Label | List | Limit | Flags
     Returns (new_opts, positive_count)
@@ -55,7 +60,7 @@ def parse_emoji_config(text_value: str) -> Tuple[list[dict[str, Any]], int]:
         
     return new_opts, positive_count
 
-def resolve_placeholders(text: Optional[str]) -> str:
+def resolve_placeholders(text: str | None) -> str:
     """Replaces all {PLACEHOLDERS} in a string with their centralized registry values."""
     if text is None:
         return ""
@@ -68,13 +73,13 @@ def resolve_placeholders(text: Optional[str]) -> str:
         
         def replace(match: re.Match) -> str:
             key = match.group(1).upper()
-            return registry.get(key, match.group(0))
+            return str(registry.get(key, match.group(0)))
         
         return re.sub(r"\{([a-zA-Z0-9\_]+)\}", replace, text_str)
     except Exception:
         return text_str
 
-def split_emoji(label: Optional[str]) -> Tuple[Optional[Union[discord.PartialEmoji, str]], str]:
+def split_emoji(label: str | None) -> tuple[discord.PartialEmoji | str | None, str]:
     """Splits a leading custom or unicode emoji from a string label."""
     if label is None:
         return None, ""
@@ -85,10 +90,8 @@ def split_emoji(label: Optional[str]) -> Tuple[Optional[Union[discord.PartialEmo
     if m:
         raw = m.group(1)
         clean_label = label_str[m.end():]
-        try:
+        with contextlib.suppress(Exception):
             emoji_obj = discord.PartialEmoji.from_str(raw)
-        except Exception:
-            pass
         return emoji_obj, clean_label
 
     um = re.match(r'^([\U00002600-\U0001FFFF]+)\s*', label_str)
@@ -99,42 +102,8 @@ def split_emoji(label: Optional[str]) -> Tuple[Optional[Union[discord.PartialEmo
 
     return None, label_str
 
-def make_select_option(label: str, **kwargs) -> discord.SelectOption:
-    """Create a discord.SelectOption, auto-extracting any leading custom emoji
-    from *label* into the separate ``emoji`` kwarg so Discord renders it
-    properly (SelectOption.label is plain-text only).
-    """
-    emoji_obj = kwargs.pop("emoji", None)
-    m = re.match(r'^(<a?:[a-zA-Z0-9_]+:[0-9]+>)\s*', label)
-    if m and not emoji_obj:
-        raw = m.group(1)
-        label = label[m.end():]
-        try:
-            emoji_obj = discord.PartialEmoji.from_str(raw)
-        except Exception:
-            pass
 
-    if not emoji_obj and not m:
-        um = re.match(r'^([\U00002600-\U0001FFFF]+)\s*', label)
-        if um:
-            emoji_obj = um.group(1)
-            label = label[um.end():]
-
-    return discord.SelectOption(label=label[:100], emoji=emoji_obj, **kwargs)
-
-def make_button(label: Optional[str], **kwargs) -> discord.ui.Button:
-    """Create a discord.ui.Button, auto-extracting any leading custom or standard 
-    emoji from *label* into the separate ``emoji`` kwarg so Discord renders it
-    properly (Button.label is plain-text only).
-    """
-    label_str = str(label) if label is not None else ""
-    emoji_obj, clean_label = split_emoji(label_str)
-    
-    # If explicitly provided an emoji, let it override the extracted one
-    final_emoji = kwargs.pop("emoji", emoji_obj)
-    return discord.ui.Button(label=clean_label[:80], emoji=final_emoji, **kwargs)
-
-def to_emoji(emoji_str: Optional[str]) -> Optional[Union[discord.PartialEmoji, str]]:
+def to_emoji(emoji_str: str | None) -> discord.PartialEmoji | str | None:
     """Converts a string to a discord.PartialEmoji if it matches custom emoji format, 
     resolves {PLACEHOLDERS} from the registry, otherwise returns original."""
     if not emoji_str:
@@ -158,3 +127,7 @@ def to_emoji(emoji_str: Optional[str]) -> Optional[Union[discord.PartialEmoji, s
         except Exception:
             return s
     return s
+
+
+# Re-export Discord UI component factories from utils.ui_helpers for backward compatibility
+from .ui_helpers import make_button, make_select_option  # noqa: E402, F401

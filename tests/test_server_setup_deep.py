@@ -25,8 +25,7 @@ from cogs.server_setup.views.reminders import ReminderSetupView
 
 @pytest.fixture
 def mock_bot():
-    bot = MagicMock()
-    return bot
+    return MagicMock()
 
 @pytest.fixture
 def mock_interaction(mock_bot):

@@ -1,9 +1,12 @@
 import asyncio
-from typing import Any, Optional, Union
+from typing import Any
+
 import discord
-from utils.text_utils import slugify
+
 from utils.lobby_utils import positive_status_ids
 from utils.logger import log
+from utils.text_utils import slugify
+
 
 def normalize_rsvps(rsvps: list[Any]) -> list[dict[str, Any]]:
     """Normalizes RSVP records from database rows/tuples to a uniform list of dicts."""
@@ -24,7 +27,7 @@ def resolve_target_recipients(
     target_raw: str,
     rsvps: list[Any],
     active_set: dict[str, Any],
-    guild: Optional[discord.Guild] = None,
+    guild: discord.Guild | None = None,
 ) -> list[int]:
     """
     Resolves target audience user IDs based on event settings, icon set, and target criteria.
@@ -36,7 +39,7 @@ def resolve_target_recipients(
 
     target_key = slugify(target_raw or "coming")
 
-    pos_ids = set([s.lower() for s in positive_status_ids(active_set)])
+    pos_ids = {s.lower() for s in positive_status_ids(active_set)}
     for opt in active_set.get("options", []):
         if opt.get("positive"):
             pos_ids.add(opt["id"].lower())
@@ -88,14 +91,14 @@ def resolve_target_recipients(
 
 async def send_event_alert(
     bot: discord.Client,
-    channel_id: Optional[Union[int, str]],
+    channel_id: int | str | None,
     target_user_ids: list[int],
     method: str = "ping",
-    embed: Optional[discord.Embed] = None,
-    content: Optional[str] = None,
-    temp_role_id: Optional[Union[int, str]] = None,
-    dm_embed: Optional[discord.Embed] = None,
-    dm_content: Optional[str] = None,
+    embed: discord.Embed | None = None,
+    content: str | None = None,
+    temp_role_id: int | str | None = None,
+    dm_embed: discord.Embed | None = None,
+    dm_content: str | None = None,
     max_pings: int = 50,
     include_target_mentions: bool = True,
 ) -> dict[str, int]:
@@ -137,8 +140,10 @@ async def send_event_alert(
                 elif content:
                     full_content = content
 
-                await channel.send(content=full_content, embed=embed)
-                stats["channel_sent"] = 1
+                send_fn = getattr(channel, "send", None)
+                if callable(send_fn):
+                    await send_fn(content=full_content, embed=embed)
+                    stats["channel_sent"] = 1
         except Exception as e:
             log.warning("[NotificationService] Failed to send channel alert to %s: %s", channel_id, e)
 
@@ -154,8 +159,9 @@ async def send_event_alert(
                     user = bot.get_user(uid)
                     if not user:
                         user = await bot.fetch_user(uid)
-                    if user:
-                        await user.send(content=active_dm_content, embed=active_dm_embed)
+                    send_dm_fn = getattr(user, "send", None)
+                    if callable(send_dm_fn):
+                        await send_dm_fn(content=active_dm_content, embed=active_dm_embed)
                         return True
                 except Exception as e:
                     log.debug("[NotificationService] Could not send DM to %s: %s", uid, e)

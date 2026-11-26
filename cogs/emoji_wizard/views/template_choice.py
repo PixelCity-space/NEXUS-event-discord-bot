@@ -1,12 +1,16 @@
 import json
+
 import discord
 from discord import ui
+
+from utils.emoji_utils import make_select_option, resolve_placeholders, to_emoji
 from utils.emojis import ERROR
 from utils.i18n import t
 from utils.logger import log
-from utils.emoji_utils import to_emoji, resolve_placeholders, make_select_option
 from utils.templates import ICON_SET_TEMPLATES, get_template_data
+
 from ..modals.edit_set import EditEmojiSetModal
+
 
 class TemplateChoiceView(ui.LayoutView):
     """View to select a base template for creating a new custom emoji set."""

@@ -1,9 +1,11 @@
 import re
-from typing import Optional, Union
+
 import discord
+
 from utils.logger import log
 
-async def resolve_channel(guild: Optional[discord.Guild], channel_query: Union[str, int, None]) -> Optional[int]:
+
+async def resolve_channel(guild: discord.Guild | None, channel_query: str | int | None) -> int | None:
     """
     Tries to resolve a channel by ID, mention (<#ID>), or Name.
     Returns the integer channel_id or None if not found.
@@ -15,10 +17,7 @@ async def resolve_channel(guild: Optional[discord.Guild], channel_query: Union[s
 
     # Extract ID from mention (<#123456789>) or strip leading #
     mention_match = re.match(r'^<#(\d+)>$', query)
-    if mention_match:
-        query = mention_match.group(1)
-    else:
-        query = query.lstrip('#').strip()
+    query = mention_match.group(1) if mention_match else query.lstrip('#').strip()
 
     # Try numeric ID lookup
     if query.isdigit():
@@ -33,7 +32,7 @@ async def resolve_channel(guild: Optional[discord.Guild], channel_query: Union[s
 
     return None
 
-def resolve_role(guild: Optional[discord.Guild], role_query: Union[str, int, None]) -> Optional[discord.Role]:
+def resolve_role(guild: discord.Guild | None, role_query: str | int | None) -> discord.Role | None:
     """
     Tries to resolve a role by ID, mention (<@&ID>), or Name.
     Returns the discord.Role object or None if not found.
@@ -44,10 +43,7 @@ def resolve_role(guild: Optional[discord.Guild], role_query: Union[str, int, Non
     query = str(role_query).strip()
 
     mention_match = re.match(r'^<@&(\d+)>$', query)
-    if mention_match:
-        query = mention_match.group(1)
-    else:
-        query = query.lstrip('@').strip()
+    query = mention_match.group(1) if mention_match else query.lstrip('@').strip()
 
     if query.isdigit():
         role = guild.get_role(int(query))
@@ -60,7 +56,7 @@ def resolve_role(guild: Optional[discord.Guild], role_query: Union[str, int, Non
 
     return None
 
-async def resolve_user(bot: discord.Client, user_id: Union[str, int, None]) -> Optional[Union[discord.User, discord.Member]]:
+async def resolve_user(bot: discord.Client, user_id: str | int | None) -> discord.User | discord.Member | None:
     """
     Safely resolves a Discord user or member from cache or API fetch.
     Returns discord.User/Member or None.

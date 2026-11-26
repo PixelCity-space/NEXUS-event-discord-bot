@@ -1,31 +1,32 @@
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+
 from utils.emoji_utils import resolve_placeholders
-from utils.i18n import t
 from utils.extra_data import parse_extra_data
+from utils.i18n import t
 from utils.lobby_utils import effective_lobby_capacity, lobby_is_full
+
 
 @dataclass
 class ParticipantRosterData:
     """Structured participant roster, capacity, and waiting list data for an event."""
-    status_map: Dict[str, List[str]] = field(default_factory=dict)
+    status_map: dict[str, list[str]] = field(default_factory=dict)
     total_positive_count: int = 0
-    positive_statuses: List[str] = field(default_factory=list)
-    role_limits: Dict[str, int] = field(default_factory=dict)
+    positive_statuses: list[str] = field(default_factory=list)
+    role_limits: dict[str, int] = field(default_factory=dict)
     is_full: bool = False
     computed_status: str = "active"
-    role_sections: List[str] = field(default_factory=list)
-    waiting_list: List[str] = field(default_factory=list)
+    role_sections: list[str] = field(default_factory=list)
+    waiting_list: list[str] = field(default_factory=list)
     eff_event_cap: int = 0
-    status_counts: Dict[str, int] = field(default_factory=dict)
-    lobby_cap: Optional[int] = None
+    status_counts: dict[str, int] = field(default_factory=dict)
+    lobby_cap: int | None = None
 
 class ParticipantFormatter:
     """Pure business logic engine for processing attendee RSVPs, capacity limits, and rosters."""
 
     @staticmethod
-    def extract_role_limits(event_conf: dict, db_event: Optional[dict] = None) -> Dict[str, int]:
+    def extract_role_limits(event_conf: dict, db_event: dict | None = None) -> dict[str, int]:
         """Extracts and parses role limits from extra_data JSON using EventExtraData DTO."""
         extra_data = event_conf.get("extra_data")
         if not extra_data and db_event:
@@ -38,12 +39,12 @@ class ParticipantFormatter:
         active_set: dict,
         rsvps: list,
         event_conf: dict,
-        db_event: Optional[dict] = None,
-        guild_id: Optional[int] = None,
+        db_event: dict | None = None,
+        guild_id: int | None = None,
     ) -> ParticipantRosterData:
         """Processes RSVP records into structured roster groups, role counts, and waitlist."""
-        status_map: Dict[str, List[str]] = {opt["id"]: [] for opt in active_set.get("options", [])}
-        status_counts: Dict[str, int] = {}
+        status_map: dict[str, list[str]] = {opt["id"]: [] for opt in active_set.get("options", [])}
+        status_counts: dict[str, int] = {}
         total_positive_count = 0
 
         # Determine positive statuses
@@ -56,8 +57,6 @@ class ParticipantFormatter:
         for item in rsvps:
             if isinstance(item, (tuple, list)) and len(item) >= 2:
                 user_id, status = item[0], item[1]
-            elif isinstance(item, dict):
-                user_id, status = item["user_id"], item["status"]
             else:
                 user_id, status = item["user_id"], item["status"]
 
@@ -99,8 +98,8 @@ class ParticipantFormatter:
             status_cfg = "lobby_expired"
 
         # Build role sections and waiting list
-        waiting_list: List[str] = []
-        role_sections: List[str] = []
+        waiting_list: list[str] = []
+        role_sections: list[str] = []
 
         for opt in active_set.get("options", []):
             role_id = opt["id"]

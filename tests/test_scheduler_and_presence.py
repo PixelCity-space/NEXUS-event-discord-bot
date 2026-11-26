@@ -5,6 +5,7 @@ import discord
 import pytest
 from discord.ext import commands
 
+import utils.presence
 from cogs.scheduler_task.cog import SchedulerTask
 from cogs.scheduler_task.jobs.role_cleanup import check_role_cleanup
 from utils.auth import is_admin, is_master
@@ -63,7 +64,7 @@ async def test_scheduler_cog_check_events(mock_bot):
         mock_repost.assert_called_once()
         mock_complete.assert_called_once()
 
-    cog.cog_unload()
+    await cog.cog_unload()
 
 @pytest.mark.asyncio
 async def test_role_cleanup_job(mock_bot):
@@ -84,14 +85,10 @@ async def test_role_cleanup_job(mock_bot):
         "status": "active",
     }
 
-    mock_pool = MagicMock()
-    mock_pool.execute = AsyncMock()
-
-    with patch("database.get_pool", new_callable=AsyncMock) as mock_gp:
-        mock_gp.return_value = mock_pool
+    with patch("database.clear_event_temp_role", new_callable=AsyncMock) as mock_clear:
         await check_role_cleanup(mock_bot, db_event, time.time())
         role.delete.assert_called_once()
-        mock_pool.execute.assert_called_once()
+        mock_clear.assert_called_once_with("EVT-OLD")
 
 @pytest.mark.asyncio
 async def test_presence_rotator_lifecycle(mock_bot):
@@ -102,7 +99,6 @@ async def test_presence_rotator_lifecycle(mock_bot):
         mock_stats.return_value = {"guilds": 10, "events": 25, "rsvps": 100}
         mock_setting.return_value = '{"time": 15, "mode": "sequential", "statuses": [{"id": "s1", "type": "watching", "text": "{event_count} events in {guild_count} guilds"}]}'
 
-        import utils.presence
         utils.presence._stats_cache = {"data": {}, "expires_at": 0.0}
         utils.presence._config_cache = {"data": None, "expires_at": 0.0}
 

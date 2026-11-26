@@ -1,28 +1,32 @@
-from typing import Any
+import contextlib
 import math
 import traceback
+from typing import Any
+
 import discord
 from discord import ui
-from utils.i18n import t
-from utils.logger import log
-from utils import emojis
-from utils.emoji_utils import make_button
+
 from services.attendance_service import (
     calculate_attendance_stats,
-    toggle_user_attendance,
     resolve_member_names_batch,
+    toggle_user_attendance,
 )
+from utils import emojis
+from utils.emoji_utils import make_button
+from utils.i18n import t
+from utils.logger import log
+
 
 class AttendanceView(ui.LayoutView):
     """Interactive Discord Components V2 view for managing event attendance and no-shows."""
     
     def __init__(
-        self, 
-        bot: discord.Client, 
-        event_id: str, 
-        participants: list[dict[str, Any]], 
-        guild_id: str, 
-        title: str = "Event"
+        self,
+        bot: discord.Client,
+        event_id: str,
+        participants: list[dict[str, Any]],
+        guild_id: int | str | None,
+        title: str = "Event",
     ):
         super().__init__(timeout=600)
         self.bot = bot
@@ -81,10 +85,8 @@ class AttendanceView(ui.LayoutView):
             
             def create_callback(u_id: str, current_att: str, current_idx: int):
                 async def callback(interaction: discord.Interaction):
-                    try:
+                    with contextlib.suppress(Exception):
                         await interaction.response.defer()
-                    except Exception:
-                        pass
                     
                     log.info(f"[Attendance Debug] SECTION CLICK: User #{current_idx} (UID: {u_id})")
                     try:
@@ -96,10 +98,8 @@ class AttendanceView(ui.LayoutView):
                         await self.refresh(interaction)
                     except Exception as e:
                         log.error(f"[Attendance] Section callback failure: {e}\n{traceback.format_exc()}")
-                        try:
+                        with contextlib.suppress(Exception):
                             await interaction.followup.send(t('ERR_WIZARD_GENERAL', guild_id=self.guild_id).replace('{e}', str(e)), ephemeral=True)
-                        except Exception:
-                            pass
                 return callback
                 
             toggle_btn.callback = create_callback(uid, att, idx)
@@ -112,23 +112,19 @@ class AttendanceView(ui.LayoutView):
             prev_btn = make_button(label=emojis.BACK, style=discord.ButtonStyle.gray, disabled=(self.page == 0), custom_id=f"att_pre_{self.page}")
             next_btn = make_button(label=emojis.FORWARD, style=discord.ButtonStyle.gray, disabled=(self.page >= total_pages - 1), custom_id=f"att_nxt_{self.page}")
             
-            async def prev_cb(it: discord.Interaction):
-                try:
-                    await it.response.defer()
-                except Exception:
-                    pass
+            async def prev_cb(interaction: discord.Interaction):
+                with contextlib.suppress(Exception):
+                    await interaction.response.defer()
                 log.info("[Attendance Debug] NAV: Prev")
                 self.page -= 1
-                await self.refresh(it)
-                
-            async def next_cb(it: discord.Interaction):
-                try:
-                    await it.response.defer()
-                except Exception:
-                    pass
+                await self.refresh(interaction)
+
+            async def next_cb(interaction: discord.Interaction):
+                with contextlib.suppress(Exception):
+                    await interaction.response.defer()
                 log.info("[Attendance Debug] NAV: Next")
                 self.page += 1
-                await self.refresh(it)
+                await self.refresh(interaction)
                 
             prev_btn.callback = prev_cb
             next_btn.callback = next_cb

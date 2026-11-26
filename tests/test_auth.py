@@ -79,10 +79,12 @@ async def test_is_master_check():
     interaction.client.is_owner = AsyncMock(return_value=False)
     interaction.user.guild_permissions.administrator = True
 
-    with patch.object(Config, "master_guild_ids", new_callable=PropertyMock, return_value=[999111]):
-        with patch("database.get_all_guild_settings", new_callable=AsyncMock) as mock_db:
-            mock_db.return_value = {"admin_role_ids": "", "admin_channel_ids": ""}
-            assert await is_master(interaction) is True
+    with (
+        patch.object(Config, "master_guild_ids", new_callable=PropertyMock, return_value=[999111]),
+        patch("database.get_all_guild_settings", new_callable=AsyncMock) as mock_db,
+    ):
+        mock_db.return_value = {"admin_role_ids": "", "admin_channel_ids": ""}
+        assert await is_master(interaction) is True
 
     # Non-master guild
     with patch.object(Config, "master_guild_ids", new_callable=PropertyMock, return_value=[888222]):

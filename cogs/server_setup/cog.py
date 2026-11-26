@@ -1,10 +1,13 @@
 import discord
 from discord import app_commands
 from discord.ext import commands
+
 from utils.auth import is_admin
-from utils.i18n import t, load_guild_translations
+from utils.i18n import load_guild_translations, t
 from utils.logger import log
+
 from .views.main_menu import ServerSetupView
+
 
 class ServerSetupCog(commands.Cog, name="ServerSetup"):
     """Cog handling server configuration and default event settings."""

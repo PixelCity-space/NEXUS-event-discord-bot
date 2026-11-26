@@ -1,8 +1,9 @@
-import urllib.parse
 import datetime
 import time
+import urllib.parse
 
 from services.recurrence_service import compute_next_occurrence
+
 
 def calc_next_start(current_start_ts, event_conf):
     """Calculates when the same event should happen next (Daily, Weekly, etc.)."""
@@ -23,11 +24,7 @@ def get_google_calendar_url(title, description, start_ts, end_ts=None):
     }
     
     start_str = format_ts_utc(start_ts)
-    if end_ts:
-        end_str = format_ts_utc(end_ts)
-    else:
-        # Default to 1 hour if no end time
-        end_str = format_ts_utc(start_ts + 3600)
+    end_str = format_ts_utc(end_ts) if end_ts else format_ts_utc(start_ts + 3600)
     
     params["dates"] = f"{start_str}/{end_str}"
     
@@ -61,10 +58,7 @@ def get_yahoo_calendar_url(title, description, start_ts, end_ts=None):
     base_url = "https://calendar.yahoo.com/?v=60&view=d&type=20"
     
     start_str = format_ts_utc(start_ts)
-    if end_ts:
-        end_str = format_ts_utc(end_ts)
-    else:
-        end_str = format_ts_utc(start_ts + 3600)
+    end_str = format_ts_utc(end_ts) if end_ts else format_ts_utc(start_ts + 3600)
         
     params = {
         "title": title,

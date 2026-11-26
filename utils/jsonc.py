@@ -1,10 +1,11 @@
 import json
 import re
 
+
 def load_jsonc(filepath):
     """Load a JSON file that may contain // comments.
     Handles // inside strings (like URLs) correctly."""
-    with open(filepath, 'r', encoding='utf-8') as f:
+    with open(filepath, encoding='utf-8') as f:
         lines = f.readlines()
     
     cleaned_lines = []

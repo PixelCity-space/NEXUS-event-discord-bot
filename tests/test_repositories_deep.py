@@ -6,9 +6,11 @@ import pytest
 
 import database
 from database.connection import DatabaseManager
+from database.repositories import attendance as attendance_repo
 from database.repositories import drafts as draft_repo
 from database.repositories import emojis as emoji_repo
 from database.repositories import events as event_repo
+from database.repositories import exports as export_repo
 from database.repositories import reminders as reminder_repo
 from database.repositories import rsvps as rsvp_repo
 from database.repositories import settings as settings_repo
@@ -126,6 +128,7 @@ async def test_events_repository_crud(mock_pool):
 
     pool.fetchrow.return_value = {"event_id": "EVT-100", "title": "Raid Night"}
     ev = await event_repo.get_active_event("EVT-100", "123")
+    assert ev is not None
     assert ev["event_id"] == "EVT-100"
 
     # 4. update_active_event
@@ -245,6 +248,7 @@ async def test_reminders_and_drafts_repository(mock_pool):
     await draft_repo.save_draft("123", "DRAFT-1", "999", "Draft Raid", {"title": "Draft Raid"})
     pool.fetchrow.return_value = {"draft_id": "DRAFT-1", "title": "Draft Raid"}
     d = await draft_repo.get_draft("DRAFT-1", "123")
+    assert d is not None
     assert d["title"] == "Draft Raid"
 
     pool.fetch.return_value = [{"draft_id": "DRAFT-1", "title": "Draft Raid"}]
@@ -271,10 +275,11 @@ async def test_rsvps_repository_crud(mock_pool):
     promoted_uid = await rsvp_repo.promote_next_waiting("EVT-1", "wait_tank", "tank")
     assert promoted_uid == 102
 
-    # attendance helpers
-    await rsvp_repo.get_attendance_eligible_events("123")
-    await rsvp_repo.get_event_attendance_data("EVT-1")
-    await rsvp_repo.update_rsvp_attendance("EVT-1", 101, "present")
-    await rsvp_repo.get_guild_reliability_stats("123", all_time=True)
-    await rsvp_repo.get_event_reliability_audit("EVT-1", "123")
-    await rsvp_repo.get_guild_rsvps_export("123")
+    # attendance & export helpers
+    await attendance_repo.get_attendance_eligible_events("123")
+    await attendance_repo.get_event_attendance_data("EVT-1")
+    await attendance_repo.update_rsvp_attendance("EVT-1", 101, "present")
+    await attendance_repo.get_guild_reliability_stats("123", all_time=True)
+    await attendance_repo.get_event_reliability_audit("EVT-1", "123")
+    await export_repo.get_guild_rsvps_export("123")
+    await export_repo.get_guild_events_export("123")

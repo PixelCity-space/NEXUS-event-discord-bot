@@ -1,5 +1,7 @@
 from enum import IntEnum
+
 from utils.config import config
+
 
 class SubscriptionTier(IntEnum):
     STANDARD = 0
@@ -18,10 +20,7 @@ async def get_guild_tier(guild_id: int) -> SubscriptionTier:
     if gid in config.premium_guild_ids:
         return SubscriptionTier.PREMIUM
         
-    # 3. Future: check database for paid subscriptions
-    # db_tier = await database.get_guild_tier(gid)
-    # if db_tier: return SubscriptionTier(db_tier)
-    
+    # 3. Default to Standard tier (future database lookup for paid subscriptions)
     return SubscriptionTier.STANDARD
 
 async def is_premium(guild_id: int) -> bool:

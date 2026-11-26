@@ -1,18 +1,17 @@
-from typing import Optional
-from ..connection import get_pool
+
+from typing import overload
+
+from utils.cache import guild_cache, stats_cache
 from utils.logger import log
-from utils.cache import guild_cache
+
+from ..connection import get_pool
+
 
 def _invalidate_guild_cache(gid: str) -> None:
-    """Evicts a guild's configuration from both MemoryTTLCache and in-memory GUILD_CACHE."""
+    """Evicts a guild's configuration from the shared MemoryTTLCache."""
     guild_cache.delete_sync(gid)
-    try:
-        from utils.i18n import GUILD_CACHE
-        GUILD_CACHE.pop(gid, None)
-    except Exception:
-        pass
 
-async def save_guild_setting(guild_id: str, key: str, value: str) -> None:
+async def save_guild_setting(guild_id: int | str | None, key: str, value: str) -> None:
     """Upsert a guild setting with PK enforcement."""
     pool = await get_pool()
     gid = str(guild_id)
@@ -29,7 +28,13 @@ async def save_guild_setting(guild_id: str, key: str, value: str) -> None:
         log.error(f"DB ERROR saving guild setting {key}: {e}")
         raise e
 
-async def get_guild_setting(guild_id: str, key: str, default: Optional[str] = None) -> Optional[str]:
+@overload
+async def get_guild_setting(guild_id: int | str | None, key: str, default: str) -> str: ...
+
+@overload
+async def get_guild_setting(guild_id: int | str | None, key: str, default: str | None = None) -> str | None: ...
+
+async def get_guild_setting(guild_id: int | str | None, key: str, default: str | None = None) -> str | None:
     """Get a specific guild setting."""
     pool = await get_pool()
     gid = str(guild_id)
@@ -39,7 +44,7 @@ async def get_guild_setting(guild_id: str, key: str, default: Optional[str] = No
         return str(row['value'])
     return default
 
-async def get_all_guild_settings(guild_id: str) -> dict[str, str]:
+async def get_all_guild_settings(guild_id: int | str | None) -> dict[str, str]:
     """Get all settings for a guild."""
     pool = await get_pool()
     rows = await pool.fetch("SELECT key, value FROM guild_settings WHERE guild_id = $1", str(guild_id))
@@ -54,7 +59,7 @@ async def save_global_setting(key: str, value: str) -> None:
         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
     ''', key, str(value))
 
-async def get_global_setting(key: str, default: Optional[str] = None) -> Optional[str]:
+async def get_global_setting(key: str, default: str | None = None) -> str | None:
     """Get a specific global setting."""
     pool = await get_pool()
     row = await pool.fetchrow("SELECT value FROM global_settings WHERE key = $1", key)
@@ -62,7 +67,7 @@ async def get_global_setting(key: str, default: Optional[str] = None) -> Optiona
         return str(row['value'])
     return default
 
-async def save_guild_translation(guild_id: str, key: str, value: str) -> None:
+async def save_guild_translation(guild_id: int | str | None, key: str, value: str) -> None:
     """Save a per-guild translation override."""
     pool = await get_pool()
     gid = str(guild_id)
@@ -73,26 +78,25 @@ async def save_guild_translation(guild_id: str, key: str, value: str) -> None:
     """, gid, key, value)
     _invalidate_guild_cache(gid)
 
-async def get_guild_translations(guild_id: str) -> dict[str, str]:
+async def get_guild_translations(guild_id: int | str | None) -> dict[str, str]:
     """Fetch all translation string overrides for a guild."""
     pool = await get_pool()
     rows = await pool.fetch("SELECT key, value FROM guild_translations WHERE guild_id = $1", str(guild_id))
     return {str(r["key"]): str(r["value"]) for r in rows}
 
-async def delete_guild_translation(guild_id: str, key: str) -> None:
+async def delete_guild_translation(guild_id: int | str | None, key: str) -> None:
     """Delete a per-guild translation override."""
     pool = await get_pool()
     gid = str(guild_id)
     await pool.execute("DELETE FROM guild_translations WHERE guild_id = $1 AND key = $2", gid, key)
     _invalidate_guild_cache(gid)
 
-async def reset_guild_data(guild_id: str) -> None:
+async def reset_guild_data(guild_id: int | str | None) -> None:
     """Remove all bot-owned data for a guild (events, RSVPs, drafts, emojis, settings, translations)."""
     pool = await get_pool()
     gid = str(guild_id)
     _invalidate_guild_cache(gid)
-    async with pool.acquire() as conn:
-        async with conn.transaction():
+    async with pool.acquire() as conn, conn.transaction():
             await conn.execute(
                 "DELETE FROM event_reminders WHERE event_id IN (SELECT event_id FROM active_events WHERE guild_id = $1)",
                 gid,
@@ -107,15 +111,22 @@ async def reset_guild_data(guild_id: str) -> None:
             await conn.execute("DELETE FROM guild_settings WHERE guild_id = $1", gid)
             await conn.execute("DELETE FROM guild_translations WHERE guild_id = $1", gid)
 
-async def get_global_stats() -> dict[str, int]:
-    """Returns bot-wide statistics for the Master Hub."""
+async def get_global_stats(use_cache: bool = True) -> dict[str, int]:
+    """Returns bot-wide statistics for the Master Hub and /metrics with TTL caching."""
+    if use_cache:
+        cached = stats_cache.get_sync("global_stats")
+        if isinstance(cached, dict):
+            return dict(cached)
+
     pool = await get_pool()
     guild_count = await pool.fetchval("SELECT COUNT(DISTINCT guild_id) FROM guild_settings")
     event_count = await pool.fetchval("SELECT COUNT(*) FROM active_events")
     rsvp_count = await pool.fetchval("SELECT COUNT(*) FROM rsvps")
-    
-    return {
+
+    stats = {
         "guilds": int(guild_count or 0),
         "events": int(event_count or 0),
-        "rsvps": int(rsvp_count or 0)
+        "rsvps": int(rsvp_count or 0),
     }
+    stats_cache.set_sync("global_stats", stats, ttl=300.0)
+    return dict(stats)

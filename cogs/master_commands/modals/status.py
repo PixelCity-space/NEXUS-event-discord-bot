@@ -1,9 +1,13 @@
 import json
 import uuid
+from typing import Any
+
 import discord
 from discord import ui
+
 import database
 from utils.i18n import t
+
 
 class StatusModal(ui.Modal):
     """Modal to add or edit a specific bot presence status."""
@@ -11,7 +15,7 @@ class StatusModal(ui.Modal):
     text_input = ui.TextInput(label="Text", placeholder="...", required=True)
     type_input = ui.TextInput(label="Type", placeholder="watching", default="watching", required=False)
 
-    def __init__(self, refresh_callback, status_id: str = None, current_data: dict = None):
+    def __init__(self, refresh_callback, status_id: str | None = None, current_data: dict[str, Any] | None = None):
         title = t("MODAL_STATUS_EDIT", guild_id=None) if status_id else t("MODAL_STATUS_ADD", guild_id=None)
         super().__init__(title=title)
         
@@ -29,9 +33,14 @@ class StatusModal(ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction):
         db_presence = await database.get_global_setting("bot_presence_list")
-        config = json.loads(db_presence) if db_presence else {"time": 30, "mode": "random", "statuses": []}
-        if isinstance(config, list):
-            config = {"time": 30, "mode": "random", "statuses": [{"id": str(uuid.uuid4()), "type": "watching", "text": t_val} for t_val in config]}
+        raw_cfg = json.loads(db_presence) if db_presence else {"time": 30, "mode": "random", "statuses": []}
+        config: dict[str, Any]
+        if isinstance(raw_cfg, list):
+            config = {"time": 30, "mode": "random", "statuses": [{"id": str(uuid.uuid4()), "type": "watching", "text": t_val} for t_val in raw_cfg]}
+        elif isinstance(raw_cfg, dict):
+            config = raw_cfg
+        else:
+            config = {"time": 30, "mode": "random", "statuses": []}
         
         text_val = self.text_input.value.strip()
         type_val = self.type_input.value.lower().strip()

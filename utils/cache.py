@@ -3,7 +3,8 @@ import os
 import time
 from abc import ABC, abstractmethod
 from collections import OrderedDict
-from typing import Any, Optional
+from typing import Any
+
 from utils.logger import log
 
 
@@ -11,35 +12,30 @@ class BaseCache(ABC):
     """Abstract base class for cache backends."""
 
     @abstractmethod
-    def get(self, key: Any, default: Optional[Any] = None) -> Optional[Any]:
+    def get(self, key: Any, default: Any | None = None) -> Any | None:
         """Retrieves a value from the cache."""
-        pass
 
     @abstractmethod
-    def set(self, key: Any, value: Any, ttl: Optional[float] = None) -> None:
+    def set(self, key: Any, value: Any, ttl: float | None = None) -> None:
         """Stores a value with an optional TTL in seconds."""
-        pass
 
     @abstractmethod
     def delete(self, key: Any) -> None:
         """Removes a key from the cache."""
-        pass
 
     @abstractmethod
     def clear(self) -> None:
         """Clears all stored keys in the cache."""
-        pass
 
     @abstractmethod
     def cleanup_expired(self) -> int:
         """Purges all expired keys and returns the number of purged items."""
-        pass
 
     # Async convenience aliases
-    async def aget(self, key: Any, default: Optional[Any] = None) -> Optional[Any]:
+    async def aget(self, key: Any, default: Any | None = None) -> Any | None:
         return self.get(key, default=default)
 
-    async def aset(self, key: Any, value: Any, ttl: Optional[float] = None) -> None:
+    async def aset(self, key: Any, value: Any, ttl: float | None = None) -> None:
         self.set(key, value, ttl=ttl)
 
     async def adelete(self, key: Any) -> None:
@@ -48,6 +44,30 @@ class BaseCache(ABC):
     async def aclear(self) -> None:
         self.clear()
 
+    def get_sync(self, key: Any, default: Any | None = None) -> Any | None:
+        return self.get(key, default=default)
+
+    def set_sync(self, key: Any, value: Any, ttl: float | None = None) -> None:
+        self.set(key, value, ttl=ttl)
+
+    def delete_sync(self, key: Any) -> None:
+        self.delete(key)
+
+    def clear_sync(self) -> None:
+        self.clear()
+
+    def __getitem__(self, key: Any) -> Any:
+        val = self.get(key)
+        if val is None:
+            raise KeyError(key)
+        return val
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        self.set(key, value)
+
+    def __contains__(self, key: Any) -> bool:
+        return self.get(key) is not None
+
 
 class MemoryTTLCache(BaseCache):
     """
@@ -55,16 +75,16 @@ class MemoryTTLCache(BaseCache):
     Prevents memory leaks via strict bounded capacity (max_size) and automatic expiration.
     """
 
-    def __init__(self, max_size: int = 10000, default_ttl: Optional[float] = None) -> None:
+    def __init__(self, max_size: int = 10000, default_ttl: float | None = None) -> None:
         self.max_size = max_size
         self.default_ttl = default_ttl
         # Key -> (value, expires_at_timestamp_or_None)
-        self._data: OrderedDict[str, tuple[Any, Optional[float]]] = OrderedDict()
+        self._data: OrderedDict[str, tuple[Any, float | None]] = OrderedDict()
 
-    def _is_expired(self, expires_at: Optional[float], now: float) -> bool:
+    def _is_expired(self, expires_at: float | None, now: float) -> bool:
         return expires_at is not None and now > expires_at
 
-    def get(self, key: Any, default: Optional[Any] = None) -> Optional[Any]:
+    def get(self, key: Any, default: Any | None = None) -> Any | None:
         str_key = str(key)
         item = self._data.get(str_key)
         if item is None:
@@ -80,10 +100,10 @@ class MemoryTTLCache(BaseCache):
         self._data.move_to_end(str_key)
         return val
 
-    def get_sync(self, key: Any, default: Optional[Any] = None) -> Optional[Any]:
+    def get_sync(self, key: Any, default: Any | None = None) -> Any | None:
         return self.get(key, default=default)
 
-    def set(self, key: Any, value: Any, ttl: Optional[float] = None) -> None:
+    def set(self, key: Any, value: Any, ttl: float | None = None) -> None:
         str_key = str(key)
         effective_ttl = ttl if ttl is not None else self.default_ttl
         expires_at = (time.time() + effective_ttl) if effective_ttl is not None else None
@@ -97,7 +117,7 @@ class MemoryTTLCache(BaseCache):
         while len(self._data) > self.max_size:
             self._data.popitem(last=False)
 
-    def set_sync(self, key: Any, value: Any, ttl: Optional[float] = None) -> None:
+    def set_sync(self, key: Any, value: Any, ttl: float | None = None) -> None:
         self.set(key, value, ttl=ttl)
 
     def delete(self, key: Any) -> None:
@@ -138,7 +158,7 @@ class MemoryTTLCache(BaseCache):
         return len(expired_keys)
 
 
-def create_cache(namespace: str, max_size: int = 10000, default_ttl: Optional[float] = None) -> BaseCache:
+def create_cache(namespace: str, max_size: int = 10000, default_ttl: float | None = None) -> BaseCache:
     """
     Factory function creating an appropriate cache instance.
     Uses MemoryTTLCache by default, or an external adapter if configured.

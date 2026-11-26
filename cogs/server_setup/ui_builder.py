@@ -1,12 +1,17 @@
-from typing import Optional, Callable, Any, Awaitable
+from collections.abc import Awaitable, Callable
+from typing import Any
+
 import discord
 from discord import ui
+
 import database
+from utils.emoji_utils import make_button, make_select_option
 from utils.i18n import t
 from utils.text_utils import safe_format
-from utils.emoji_utils import make_select_option, make_button
-from .config_schema import SettingDefinition, ServerSettings
+
+from .config_schema import ServerSettings, SettingDefinition
 from .modals import ValidatedConfigModal
+
 
 def create_setting_modal_button(
     parent_view,
@@ -16,7 +21,7 @@ def create_setting_modal_button(
     placeholder: str = "",
     is_long: bool = False,
     style: discord.ButtonStyle = discord.ButtonStyle.gray,
-    emoji: Optional[Any] = None,
+    emoji: Any | None = None,
 ) -> ui.Button:
     """Creates a button that automatically fetches setting value and opens ValidatedConfigModal."""
     btn = make_button(label=label, style=style, emoji=emoji)
@@ -24,7 +29,7 @@ def create_setting_modal_button(
     async def callback(interaction: discord.Interaction):
         curr_val = await database.get_guild_setting(
             parent_view.guild_id, setting.key, default=setting.default
-        )
+        ) or ""
         modal = ValidatedConfigModal(
             guild_id=parent_view.guild_id,
             setting=setting,
@@ -46,8 +51,8 @@ def create_setting_toggle_button(
     label_format: str,
     on_text: str,
     off_text: str,
-    pre_toggle_check: Optional[Callable[[bool, discord.Interaction], Awaitable[bool]]] = None,
-    save_key_label: Optional[str] = None,
+    pre_toggle_check: Callable[[bool, discord.Interaction], Awaitable[bool]] | None = None,
+    save_key_label: str | None = None,
 ) -> ui.Button:
     """Creates a boolean toggle button with validation hooks and database persistence."""
     is_on = current_value.lower() == "true"
@@ -79,9 +84,9 @@ def create_color_dropdown(
     parent_view,
     current_color_raw: str,
     setting: SettingDefinition = ServerSettings.DEFAULT_COLOR,
-    placeholder: Optional[str] = None,
-    modal_label: Optional[str] = None,
-    modal_placeholder: Optional[str] = None,
+    placeholder: str | None = None,
+    modal_label: str | None = None,
+    modal_placeholder: str | None = None,
 ) -> ui.Select:
     """Creates a standard color preset select menu with custom hex modal support."""
     cur_color = (current_color_raw or "0x40c4ff").lower().strip().replace("#", "0x")
@@ -133,8 +138,8 @@ def create_setting_select(
     setting: SettingDefinition,
     options: list[discord.SelectOption],
     placeholder: str,
-    save_message_key: Optional[str] = None,
-    on_change: Optional[Callable[[str, discord.Interaction], Awaitable[None]]] = None,
+    save_message_key: str | None = None,
+    on_change: Callable[[str, discord.Interaction], Awaitable[None]] | None = None,
 ) -> ui.Select:
     """Creates a select menu that persists selected option to database and updates view."""
     select_menu = ui.Select(placeholder=placeholder, options=options)

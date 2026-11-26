@@ -3,14 +3,16 @@ Emoji Wizard package for Nexus bot allowing custom emoji & role set configuratio
 """
 
 from discord.ext import commands
+
+from .modals import EditEmojiSetModal
 from .views import (
-    EmojiWizardView,
-    TemplateChoiceView,
     ConfirmDeleteView,
     EmojiHelpView,
+    EmojiWizardView,
+    TemplateChoiceView,
     send_emoji_help,
 )
-from .modals import EditEmojiSetModal
+
 
 class EmojiWizardCog(commands.Cog):
     """Empty cog to satisfy discord.py requirements, views only."""

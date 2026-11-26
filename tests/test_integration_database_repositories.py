@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from database.repositories.drafts import delete_draft, get_draft, save_draft
+from database.repositories.events import delete_active_event
 from database.repositories.settings import (
     delete_guild_translation,
     get_all_guild_settings,
@@ -96,23 +97,23 @@ async def test_integration_custom_emoji_set_save_and_cache():
         {"set_id": "custom_rpg", "name": "RPG Set", "data": json.dumps(custom_set_data)}
     ]
 
-    with patch("database.get_all_global_emoji_sets", new_callable=AsyncMock, return_value=[]):
-        with patch("database.get_all_custom_emoji_sets", new_callable=AsyncMock, return_value=mock_db_sets):
-            # Load into memory cache
-            await load_custom_sets()
+    with (
+        patch("database.get_all_global_emoji_sets", new_callable=AsyncMock, return_value=[]),
+        patch("database.get_all_custom_emoji_sets", new_callable=AsyncMock, return_value=mock_db_sets),
+    ):
+        # Load into memory cache
+        await load_custom_sets()
 
-            # Retrieve via get_active_set
-            active = get_active_set("custom_rpg")
-            assert active is not None
-            assert len(active["options"]) == 1
-            assert active["options"][0]["id"] == "knight"
-            assert active["options"][0]["emoji"] == "⚔️"
+        # Retrieve via get_active_set
+        active = get_active_set("custom_rpg")
+        assert active is not None
+        assert len(active["options"]) == 1
+        assert active["options"][0]["id"] == "knight"
+        assert active["options"][0]["emoji"] == "⚔️"
 
 @pytest.mark.asyncio
 async def test_integration_event_creation_and_atomic_deletion():
     """Integration: Atomic deletion cleans up event_reminders, rsvps, and active_events in a single transaction."""
-    from database.repositories.events import delete_active_event
-
     mock_conn = AsyncMock()
     mock_conn.transaction = MagicMock()
     mock_conn.transaction.return_value.__aenter__ = AsyncMock()

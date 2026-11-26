@@ -1,17 +1,19 @@
 import discord
 from discord import ui
+
 import database
+from utils.emoji_utils import make_button, make_select_option
 from utils.i18n import t
-from utils.emoji_utils import make_select_option, make_button
+
 from ..base_view import BaseSetupView
 from ..config_schema import ServerSettings
 from ..ui_builder import (
     create_setting_modal_button,
-    create_setting_toggle_button,
     create_setting_select,
+    create_setting_toggle_button,
 )
-
 from .registry import register_view
+
 
 @register_view("event_defaults")
 class EventDefaultsView(BaseSetupView):
@@ -58,21 +60,21 @@ class EventDefaultsView(BaseSetupView):
         )
 
         back_btn = make_button(label=t("BTN_BACK", guild_id=self.guild_id), style=discord.ButtonStyle.secondary)
-        async def back_cb(it: discord.Interaction):
-            await self.navigate_to("main", it)
+        async def back_cb(cb_interaction: discord.Interaction):
+            await self.navigate_to("main", cb_interaction)
         back_btn.callback = back_cb
 
         # 2. Toggle Buttons
         wait_val = await database.get_guild_setting(
             self.guild_id, ServerSettings.DEFAULT_USE_WAITING_LIST.key, default=ServerSettings.DEFAULT_USE_WAITING_LIST.default
         )
-        async def check_waitlist(is_on: bool, it: discord.Interaction) -> bool:
+        async def check_waitlist(is_on: bool, cb_interaction: discord.Interaction) -> bool:
             if not is_on:
                 max_participants = await database.get_guild_setting(
                     self.guild_id, ServerSettings.DEFAULT_MAX_PARTICIPANTS.key, default=ServerSettings.DEFAULT_MAX_PARTICIPANTS.default
                 )
                 if int(max_participants or 0) <= 0:
-                    await it.response.send_message(t("ERR_WAITLIST_NO_CAP", guild_id=self.guild_id), ephemeral=True)
+                    await cb_interaction.response.send_message(t("ERR_WAITLIST_NO_CAP", guild_id=self.guild_id), ephemeral=True)
                     return False
             return True
 
@@ -126,13 +128,13 @@ class EventDefaultsView(BaseSetupView):
             make_select_option(label=t("SEL_NOTIFY_DM", guild_id=self.guild_id), value="dm", default=(cur_promo == "dm")),
             make_select_option(label=t("SEL_NOTIFY_BOTH", guild_id=self.guild_id), value="both", default=(cur_promo == "both")),
         ]
-        async def check_promo_waitlist(val: str, it: discord.Interaction):
+        async def check_promo_waitlist(val: str, cb_interaction: discord.Interaction):
             if val != "none":
                 wait_check = await database.get_guild_setting(
                     self.guild_id, ServerSettings.DEFAULT_USE_WAITING_LIST.key, default=ServerSettings.DEFAULT_USE_WAITING_LIST.default
                 )
-                if wait_check.lower() != "true":
-                    await it.response.send_message(t("ERR_WAITLIST_DISABLED_PROMO", guild_id=self.guild_id), ephemeral=True)
+                if (wait_check or "").lower() != "true":
+                    await cb_interaction.response.send_message(t("ERR_WAITLIST_DISABLED_PROMO", guild_id=self.guild_id), ephemeral=True)
 
         promo_sel = create_setting_select(
             parent_view=self,

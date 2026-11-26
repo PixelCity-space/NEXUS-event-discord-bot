@@ -1,10 +1,13 @@
 import uuid
+
 import discord
 from discord import ui
+
 from utils.emojis import ERROR
 from utils.i18n import t
 from utils.logger import log
 from utils.text_utils import slugify
+
 
 class SingleEventModal(ui.Modal):
     """Step 1 for Single Events & Lobbies (Basic title, description, time/capacity, images)."""
@@ -77,14 +80,17 @@ class SingleEventModal(ui.Modal):
             if self.wizard_view.wizard_type == "lobby":
                 self.wizard_view.data["start_str"] = ""
                 self.wizard_view.data["end_str"] = ""
+                max_val = self.max_acc_input.value if self.max_acc_input is not None else "0"
                 self.wizard_view.data["max_accepted"] = (
-                    int(self.max_acc_input.value) if str(self.max_acc_input.value).isdigit() else 0
+                    int(max_val) if str(max_val).isdigit() else 0
                 )
                 if self.wizard_view.data["max_accepted"] == 0:
                     self.wizard_view.data["use_waiting_list"] = False
             else:
-                self.wizard_view.data["start_str"] = str(self.start_input.value).strip()
-                self.wizard_view.data["end_str"] = str(self.end_input.value).strip()
+                start_val = self.start_input.value if self.start_input is not None else ""
+                end_val = self.end_input.value if self.end_input is not None else ""
+                self.wizard_view.data["start_str"] = str(start_val).strip()
+                self.wizard_view.data["end_str"] = str(end_val).strip()
 
             self.wizard_view.steps_completed["step1"] = bool(title) and (
                 self.wizard_view.wizard_type == "lobby" or bool(self.wizard_view.data.get("start_str"))

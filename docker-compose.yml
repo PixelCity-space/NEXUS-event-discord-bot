@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   postgres:
     image: postgres:16-alpine
@@ -12,7 +10,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexus} -d ${POSTGRES_DB:-discord_events}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-nexus} -d $${POSTGRES_DB:-discord_events}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -30,20 +28,27 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      BOT_TOKEN: ${BOT_TOKEN}
+      BOT_TOKEN: ${BOT_TOKEN:?BOT_TOKEN is required}
       DATABASE_URL: postgresql://${POSTGRES_USER:-nexus}:${POSTGRES_PASSWORD:-nexus_secret_pass}@postgres:5432/${POSTGRES_DB:-discord_events}
+      MASTER_GUILD_IDS: ${MASTER_GUILD_IDS:-}
+      PREMIUM_GUILD_IDS: ${PREMIUM_GUILD_IDS:-}
+      BOT_LANGUAGE: ${BOT_LANGUAGE:-en}
+      COMMAND_PREFIX: ${COMMAND_PREFIX:-!}
       HEALTH_SERVER_HOST: "0.0.0.0"
       HEALTH_SERVER_PORT: "8080"
-      DB_POOL_MIN_SIZE: "5"
-      DB_POOL_MAX_SIZE: "20"
-      DB_COMMAND_TIMEOUT: "30.0"
+      DB_POOL_MIN_SIZE: ${DB_POOL_MIN_SIZE:-5}
+      DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-20}
+      DB_COMMAND_TIMEOUT: ${DB_COMMAND_TIMEOUT:-30.0}
+      DB_MAX_INACTIVE_LIFETIME: ${DB_MAX_INACTIVE_LIFETIME:-300.0}
+      DB_ACQUIRE_TIMEOUT: ${DB_ACQUIRE_TIMEOUT:-10.0}
     ports:
-      - "${HEALTH_PORT:-8080}:8080"
+      - "127.0.0.1:${HEALTH_PORT:-8080}:8080"
     volumes:
-      - ./logs:/app/logs
-      - ./config.json:/app/config.json:ro
+      - bot_logs:/app/logs
+      # Copy config.example.json -> config.json first if you prefer file config over .env:
+      # - ./config.json:/app/config.json:ro
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/healthz"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -57,4 +62,6 @@ networks:
 
 volumes:
   postgres_data:
+    driver: local
+  bot_logs:
     driver: local

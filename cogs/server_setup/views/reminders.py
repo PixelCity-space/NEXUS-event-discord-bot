@@ -1,14 +1,16 @@
 import discord
 from discord import ui
+
 import database
+from utils.emoji_utils import make_button, make_select_option
 from utils.i18n import t
-from utils.emoji_utils import make_select_option, make_button
+
 from ..base_view import BaseSetupView
 from ..config_schema import ServerSettings
 from ..modals import MultiReminderOffsetModal
 from ..ui_builder import create_setting_select
-
 from .registry import register_view
+
 
 @register_view("reminders")
 class ReminderSetupView(BaseSetupView):
@@ -20,18 +22,18 @@ class ReminderSetupView(BaseSetupView):
 
         # 1. Back Button
         back_btn = make_button(label=t("BTN_BACK", guild_id=self.guild_id), style=discord.ButtonStyle.secondary)
-        async def back_cb(it: discord.Interaction):
-            await self.navigate_to("main", it)
+        async def back_cb(cb_interaction: discord.Interaction):
+            await self.navigate_to("main", cb_interaction)
         back_btn.callback = back_cb
 
         # 2. Reminder Offset Button
         offset_btn = make_button(label=t("BTN_REMINDER_OFFSET", guild_id=self.guild_id), style=discord.ButtonStyle.gray)
-        async def offset_cb(it: discord.Interaction):
+        async def offset_cb(cb_interaction: discord.Interaction):
             curr = await database.get_guild_setting(
                 self.guild_id, ServerSettings.DEFAULT_REMINDER_OFFSET.key, default=ServerSettings.DEFAULT_REMINDER_OFFSET.default
             )
-            modal = MultiReminderOffsetModal(self.guild_id, curr, self)
-            await it.response.send_modal(modal)
+            modal = MultiReminderOffsetModal(self.guild_id, curr or "", self)
+            await cb_interaction.response.send_modal(modal)
         offset_btn.callback = offset_cb
         
         # 3. Status Notification Type Dropdown

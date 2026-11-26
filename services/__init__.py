@@ -1,33 +1,59 @@
+from .attendance_service import (
+    calculate_attendance_stats,
+    get_eligible_attendance_participants,
+    resolve_member_names_batch,
+    search_attendance_events_autocomplete,
+    toggle_user_attendance,
+)
+from .discord_resource_service import (
+    assign_temp_role_to_user,
+    build_ping_prefix,
+    create_event_discussion_thread,
+    create_event_temp_role,
+    delete_event_temp_role,
+    disable_view_buttons,
+    iter_view_buttons,
+    resolve_discord_channel,
+    sync_member_temp_role,
+)
+from .event_service import (
+    remove_events_with_cleanup,
+    resolve_target_events,
+    search_events_autocomplete,
+    update_event_time_parsed,
+)
+from .export_service import (
+    create_csv_discord_file,
+    generate_events_csv,
+    generate_future_events_ics_file,
+    generate_rsvps_csv,
+)
 from .notification_service import (
     normalize_rsvps,
     resolve_target_recipients,
     send_event_alert,
 )
-from .export_service import (
-    generate_events_csv,
-    generate_rsvps_csv,
-    create_csv_discord_file,
-    generate_future_events_ics_file,
-)
-from .event_service import (
-    resolve_target_events,
-    search_events_autocomplete,
-    remove_events_with_cleanup,
-    update_event_time_parsed,
-)
-from .attendance_service import (
-    get_eligible_attendance_participants,
-    calculate_attendance_stats,
-    toggle_user_attendance,
-    resolve_member_names_batch,
-    search_attendance_events_autocomplete,
-)
 from .recurrence_service import (
     compute_next_occurrence,
     compute_repost_time,
     evaluate_repost_readiness,
-    should_auto_archive_event,
     is_lobby_expired,
+    should_auto_archive_event,
+)
+from .rsvp_service import (
+    RsvpTransitionResult,
+    execute_rsvp_change,
+    execute_waitlist_promotion,
+    merge_role_limits,
+    resolve_positive_statuses,
+    validate_rsvp_eligibility,
+)
+from .wizard_service import (
+    compute_role_limit_mismatch_warning,
+    parse_wizard_event_times,
+    prepare_lobby_payload,
+    sanitize_wizard_data,
+    validate_wizard_for_preview,
 )
 
 __all__ = [
@@ -52,4 +78,24 @@ __all__ = [
     "evaluate_repost_readiness",
     "should_auto_archive_event",
     "is_lobby_expired",
+    "resolve_discord_channel",
+    "build_ping_prefix",
+    "create_event_temp_role",
+    "sync_member_temp_role",
+    "assign_temp_role_to_user",
+    "delete_event_temp_role",
+    "create_event_discussion_thread",
+    "iter_view_buttons",
+    "disable_view_buttons",
+    "RsvpTransitionResult",
+    "resolve_positive_statuses",
+    "merge_role_limits",
+    "validate_rsvp_eligibility",
+    "execute_rsvp_change",
+    "execute_waitlist_promotion",
+    "validate_wizard_for_preview",
+    "sanitize_wizard_data",
+    "prepare_lobby_payload",
+    "parse_wizard_event_times",
+    "compute_role_limit_mismatch_warning",
 ]

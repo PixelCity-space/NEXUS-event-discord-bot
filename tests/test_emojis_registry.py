@@ -16,7 +16,7 @@ def test_get_all_emojis_returns_dict():
     emojis = get_all_emojis()
     assert isinstance(emojis, dict)
     assert len(emojis) > 10
-    assert all(k.isupper() for k in emojis.keys())
+    assert all(k.isupper() for k in emojis)
 
 def test_core_emojis_present():
     """Test core status emojis are present in registry."""

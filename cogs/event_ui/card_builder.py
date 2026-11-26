@@ -1,72 +1,125 @@
-import time
-import random
 import datetime
-from typing import Optional
+import random
+import time
+
 import discord
-from utils.emojis import WARNING, COUNTDOWN
-from utils.emoji_utils import to_emoji, make_button
-from utils.i18n import t
+from discord import MediaGalleryItem
+
+from services.discord_resource_service import iter_view_buttons
+from utils.calendar_utils import (
+    get_google_calendar_url,
+    get_outlook_calendar_url,
+    get_yahoo_calendar_url,
+)
+from utils.emoji_utils import make_button, to_emoji
+from utils.emojis import COUNTDOWN, WARNING
 from utils.enums import EventStatus
-from utils.calendar_utils import get_google_calendar_url, get_outlook_calendar_url, get_yahoo_calendar_url
 from utils.extra_data import parse_extra_data
+from utils.i18n import t
+
 from .participant_formatter import ParticipantFormatter, ParticipantRosterData
+
+
+def _format_start_end_lines(start_ts: int, end_ts_raw: float | int | str | None, guild_id: int | None) -> str:
+    """Formats start/end timestamp display lines (collapsing end time when on the same calendar date)."""
+    line = f"**{t('EMBED_START_TIME', guild_id=guild_id)}:** <t:{start_ts}:F>"
+    if end_ts_raw and int(float(end_ts_raw)) != start_ts:
+        end_ts = int(float(end_ts_raw))
+        s_date = datetime.datetime.fromtimestamp(start_ts).date()
+        e_date = datetime.datetime.fromtimestamp(end_ts).date()
+        if s_date == e_date:
+            line += f" - <t:{end_ts}:t>"
+        else:
+            end_label = t("EMBED_END_TIME", guild_id=guild_id)
+            line += f"\n**{end_label}:** <t:{end_ts}:F>"
+    return line
+
+
+def _select_event_image_url(
+    event_id: str,
+    event_conf: dict,
+    db_event: dict | None,
+) -> str | None:
+    """Resolves the pinned or deterministically chosen event banner URL."""
+    extra_dto = parse_extra_data(db_event.get("extra_data")) if db_event else None
+    if extra_dto and extra_dto.selected_image_url:
+        return extra_dto.selected_image_url
+    if event_conf.get("selected_image_url"):
+        return event_conf.get("selected_image_url")
+
+    db_urls = db_event.get("image_urls") if db_event else None
+    target_urls = db_urls or event_conf.get("image_urls")
+    if not target_urls:
+        return None
+
+    url_list = (
+        [u.strip() for u in target_urls.split(",") if u.strip()]
+        if isinstance(target_urls, str)
+        else [u.strip() for u in target_urls if u and isinstance(u, str)]
+    )
+    if len(url_list) == 1:
+        return url_list[0]
+    if not url_list:
+        return None
+
+    seed = event_id or (db_event.get("event_id") if db_event else None)
+    if seed:
+        return random.Random(str(seed)).choice(url_list)
+    return random.choice(url_list)
+
 
 def build_card_container(
     bot: discord.Client,
     event_id: str,
     event_conf: dict,
-    db_event: Optional[dict],
+    db_event: dict | None,
     active_set: dict,
     rsvps: list,
+    roster_data: ParticipantRosterData | None = None,
 ) -> discord.ui.Container:
     """Builds the Discord UI Components V2 Container holding the event details and attendee rosters."""
     guild_id = event_conf.get("guild_id")
 
-    # Format attendee rosters and capacity data via ParticipantFormatter
-    roster_data: ParticipantRosterData = ParticipantFormatter.format_roster(
-        active_set=active_set,
-        rsvps=rsvps,
-        event_conf=event_conf,
-        db_event=db_event,
-        guild_id=guild_id,
-    )
+    if roster_data is None:
+        roster_data = ParticipantFormatter.format_roster(
+            active_set=active_set,
+            rsvps=rsvps,
+            event_conf=event_conf,
+            db_event=db_event,
+            guild_id=guild_id,
+        )
 
     container_items: list[discord.ui.Item] = []
     lobby_mode = bool(event_conf.get("lobby_mode"))
 
-    # Title & Capacity Warning
     desc = event_conf.get("description", "")
     if roster_data.is_full and not (lobby_mode and event_conf.get("start_time")):
         full_label = t("EMBED_FULL", guild_id=guild_id) or "EVENT FULL"
         desc = f"### {WARNING} {full_label}\n{desc}"
 
     status_cfg = roster_data.computed_status
+    status_tags: dict[str, tuple[str, str | None]] = {
+        EventStatus.CANCELLED: ("TAG_CANCELLED", "CANCELLED"),
+        EventStatus.POSTPONED: ("TAG_POSTPONED", "POSTPONED"),
+        EventStatus.DELETED: ("TAG_DELETED", "DELETED"),
+        EventStatus.RESCHEDULED: ("TAG_RESCHEDULED", "RESCHEDULED"),
+        EventStatus.LOBBY_EXPIRED: ("TAG_LOBBY_EXPIRED", None),
+        EventStatus.CLOSED: ("TAG_CLOSED", "CLOSED"),
+    }
     title_prefix = ""
-    if status_cfg == EventStatus.CANCELLED:
-        title_prefix = f"[{t('TAG_CANCELLED', guild_id=guild_id) or 'CANCELLED'}]"
-    elif status_cfg == EventStatus.POSTPONED:
-        title_prefix = f"[{t('TAG_POSTPONED', guild_id=guild_id) or 'POSTPONED'}]"
-    elif status_cfg == EventStatus.DELETED:
-        title_prefix = f"[{t('TAG_DELETED', guild_id=guild_id) or 'DELETED'}]"
-    elif status_cfg == EventStatus.RESCHEDULED:
-        title_prefix = f"[{t('TAG_RESCHEDULED', guild_id=guild_id) or 'RESCHEDULED'}]"
-    elif status_cfg == EventStatus.LOBBY_EXPIRED:
-        title_prefix = f"[{t('TAG_LOBBY_EXPIRED', guild_id=guild_id)}]"
-    elif status_cfg == EventStatus.CLOSED:
-        title_prefix = f"[{t('TAG_CLOSED', guild_id=guild_id) or 'CLOSED'}]"
+    if status_cfg in status_tags:
+        tag_key, fallback = status_tags[status_cfg]
+        tag_val = t(tag_key, guild_id=guild_id) or fallback
+        title_prefix = f"[{tag_val}]"
 
-    title_str = ""
-    if title_prefix:
-        title_str += f"### **{title_prefix}**\n"
-
-    raw_title = event_conf.get('title', t('LBL_EVENT', guild_id=guild_id))
+    title_str = f"### **{title_prefix}**\n" if title_prefix else ""
+    raw_title = event_conf.get("title", t("LBL_EVENT", guild_id=guild_id))
     title_str += f"## {raw_title}"
     container_items.append(discord.ui.TextDisplay(title_str))
 
     if desc:
         container_items.append(discord.ui.TextDisplay(desc))
 
-    # Time display
     start_ts_raw = event_conf.get("start_time") or (
         db_event["start_time"] if db_event and db_event.get("start_time") else None
     )
@@ -90,36 +143,14 @@ def build_card_container(
                 )
         elif start_ts_raw is not None:
             start_ts = int(float(start_ts_raw))
-            time_str = f"**{t('EMBED_START_TIME', guild_id=guild_id)}:** <t:{start_ts}:F>"
-
-            if end_ts_raw and int(float(end_ts_raw)) != start_ts:
-                end_ts = int(float(end_ts_raw))
-                s_date = datetime.datetime.fromtimestamp(start_ts).date()
-                e_date = datetime.datetime.fromtimestamp(end_ts).date()
-                if s_date == e_date:
-                    time_str += f" - <t:{end_ts}:t>"
-                else:
-                    end_label = t("EMBED_END_TIME", guild_id=guild_id)
-                    time_str += f"\n**{end_label}:** <t:{end_ts}:F>"
-
+            time_str = _format_start_end_lines(start_ts, end_ts_raw, guild_id)
             time_str += f"\n*{t('EMBED_LOBBY_STARTED', guild_id=guild_id)}*"
             meta_parts.append(f"{COUNTDOWN} <t:{start_ts}:R>")
         else:
             time_str = t("EMBED_LOBBY_EXPIRED_BODY", guild_id=guild_id)
     else:
         start_ts = int(float(start_ts_raw or time.time()))
-        time_str = f"**{t('EMBED_START_TIME', guild_id=guild_id)}:** <t:{start_ts}:F>"
-
-        if end_ts_raw and int(float(end_ts_raw)) != start_ts:
-            end_ts = int(float(end_ts_raw))
-            s_date = datetime.datetime.fromtimestamp(start_ts).date()
-            e_date = datetime.datetime.fromtimestamp(end_ts).date()
-            if s_date == e_date:
-                time_str += f" - <t:{end_ts}:t>"
-            else:
-                end_label = t("EMBED_END_TIME", guild_id=guild_id)
-                time_str += f"\n**{end_label}:** <t:{end_ts}:F>"
-
+        time_str = _format_start_end_lines(start_ts, end_ts_raw, guild_id)
         meta_parts.append(f"{COUNTDOWN} <t:{start_ts}:R>")
 
         recurrence = event_conf.get("recurrence_type", "none")
@@ -132,55 +163,23 @@ def build_card_container(
 
     container_items.append(discord.ui.TextDisplay(time_str))
 
-    # Role rosters
     container_items.append(discord.ui.Separator())
     if roster_data.role_sections:
         container_items.append(discord.ui.TextDisplay("\n\n".join(roster_data.role_sections) + "\n\n"))
 
-    # Waiting list
     if roster_data.waiting_list:
         container_items.append(discord.ui.Separator())
-        wait_header = t('EMBED_WAITLIST', guild_id=guild_id)
+        wait_header = t("EMBED_WAITLIST", guild_id=guild_id)
         wait_str = ", ".join(roster_data.waiting_list)
         container_items.append(discord.ui.TextDisplay(f"**{wait_header} ({len(roster_data.waiting_list)}):**\n{wait_str}"))
 
-    # Images / Gallery
-    image_url = None
-    extra_dto = parse_extra_data(db_event.get("extra_data")) if db_event else None
-    if extra_dto and extra_dto.selected_image_url:
-        image_url = extra_dto.selected_image_url
-    elif event_conf.get("selected_image_url"):
-        image_url = event_conf.get("selected_image_url")
-    else:
-        db_urls = db_event.get("image_urls") if db_event else None
-        conf_urls = event_conf.get("image_urls")
-        target_urls = db_urls or conf_urls
-        if target_urls:
-            url_list = (
-                [u.strip() for u in target_urls.split(",") if u.strip()]
-                if isinstance(target_urls, str)
-                else [u.strip() for u in target_urls if u and isinstance(u, str)]
-            )
-            if len(url_list) == 1:
-                image_url = url_list[0]
-            elif url_list:
-                # Deterministic selection based on event_id:
-                # Persists the chosen image across all button clicks/RSVP actions for this event instance,
-                # while rotating randomly when a new recurring event instance is spawned with a new UUID.
-                seed = event_id or (db_event.get("event_id") if db_event else None)
-                if seed:
-                    image_url = random.Random(str(seed)).choice(url_list)
-                else:
-                    image_url = random.choice(url_list)
-
+    image_url = _select_event_image_url(event_id, event_conf, db_event)
     if image_url:
-        try:
-            from discord.ui.media_gallery import MediaGalleryItem
+        if MediaGalleryItem is not None:
             container_items.append(discord.ui.MediaGallery(MediaGalleryItem(media=image_url)))
-        except Exception:
+        else:
             container_items.append(discord.ui.Thumbnail(media=image_url))
 
-    # Footer & Calendar links
     creator_text = t("LBL_SYSTEM", guild_id=guild_id)
     cid = event_conf.get("creator_id")
     if cid and str(cid).isdigit():
@@ -192,8 +191,8 @@ def build_card_container(
 
     footer_text = t("EMBED_FOOTER", guild_id=guild_id, event_id=event_id, creator_id=creator_text)
 
-    cal_title = event_conf.get("title") or (db_event.get("title") if db_event else t("LBL_EVENT", guild_id=guild_id))
-    cal_desc = event_conf.get("description") or (db_event.get("description") if db_event else "")
+    cal_title = str(event_conf.get("title") or (db_event.get("title") if db_event else t("LBL_EVENT", guild_id=guild_id)) or "")
+    cal_desc = str(event_conf.get("description") or (db_event.get("description") if db_event else "") or "")
     cal_start_raw = event_conf.get("start_time") or (db_event.get("start_time") if db_event else None)
     cal_end_ts = event_conf.get("end_time") or (db_event.get("end_time") if db_event else None)
 
@@ -208,23 +207,27 @@ def build_card_container(
 
     container_items.append(discord.ui.TextDisplay(f"-# {footer_text} • {cal_suffix}"))
 
-    # Accent color
-    status_for_color = status_cfg
-    if status_for_color == EventStatus.CANCELLED:
-        accent_hex = "0xE03B42"
-    elif status_for_color == EventStatus.POSTPONED:
-        accent_hex = "0xFEE75C"
-    elif status_for_color in (EventStatus.DELETED, EventStatus.CLOSED, EventStatus.LOBBY_EXPIRED):
-        accent_hex = "0x95a5a6"
-    elif status_for_color == EventStatus.RESCHEDULED:
-        accent_hex = "0x1FAD5E"
-    else:
-        accent_hex = str(event_conf.get("color") or "0x40C4FF")
-
+    status_colors: dict[str, str] = {
+        EventStatus.CANCELLED: "0xE03B42",
+        EventStatus.POSTPONED: "0xFEE75C",
+        EventStatus.DELETED: "0x95a5a6",
+        EventStatus.CLOSED: "0x95a5a6",
+        EventStatus.LOBBY_EXPIRED: "0x95a5a6",
+        EventStatus.RESCHEDULED: "0x1FAD5E",
+    }
+    accent_hex = status_colors.get(status_cfg, str(event_conf.get("color") or "0x40C4FF"))
     accent_color = int(accent_hex.replace("0x", "").replace("#", ""), 16)
     return discord.ui.Container(*container_items, accent_color=accent_color)
 
-def build_card_buttons(view, event_id: str, event_conf: dict, db_event: Optional[dict], active_set: dict, rsvps: list) -> list[discord.ui.ActionRow]:
+
+def build_card_buttons(
+    view,
+    event_id: str,
+    event_conf: dict,
+    db_event: dict | None,
+    active_set: dict,
+    rsvps: list,
+) -> list[discord.ui.ActionRow]:
     """Generates the interactive RSVP and management button rows for the event card."""
     guild_id = event_conf.get("guild_id")
     per_row = active_set.get("buttons_per_row", 5)
@@ -233,7 +236,12 @@ def build_card_buttons(view, event_id: str, event_conf: dict, db_event: Optional
     current_row_items = []
     added_count = 0
 
-    role_limits = ParticipantFormatter.extract_role_limits(event_conf, db_event)
+    color_map = {
+        "success": discord.ButtonStyle.green,
+        "danger": discord.ButtonStyle.red,
+        "primary": discord.ButtonStyle.primary,
+        "secondary": discord.ButtonStyle.secondary,
+    }
 
     for opt in options:
         if added_count >= 40:
@@ -241,9 +249,6 @@ def build_card_buttons(view, event_id: str, event_conf: dict, db_event: Optional
         role_id = opt.get("id")
         if not role_id:
             continue
-
-        if role_id in role_limits:
-            opt["max_slots"] = role_limits[role_id]
 
         label = opt.get("label") if "label" in opt else ""
         if "label_key" in opt:
@@ -257,20 +262,13 @@ def build_card_buttons(view, event_id: str, event_conf: dict, db_event: Optional
         btn_style = opt.get("button_style", "both")
         btn_emoji = opt.get("emoji") if btn_style in ["both", "emoji"] else None
         btn_label = label if btn_style in ["both", "label"] else None
-
-        color_map = {
-            "success": discord.ButtonStyle.green,
-            "danger": discord.ButtonStyle.red,
-            "primary": discord.ButtonStyle.primary,
-            "secondary": discord.ButtonStyle.secondary
-        }
-        btn_color = color_map.get(opt.get("button_color"), discord.ButtonStyle.secondary)
+        btn_color = color_map.get(str(opt.get("button_color") or ""), discord.ButtonStyle.secondary)
 
         btn = make_button(
             style=btn_color,
             emoji=to_emoji(btn_emoji) or None,
             label=btn_label or None,
-            custom_id=f"{role_id}_{event_id}"
+            custom_id=f"{role_id}_{event_id}",
         )
 
         def create_callback(status_id):
@@ -330,33 +328,25 @@ def build_card_buttons(view, event_id: str, event_conf: dict, db_event: Optional
 
     return rows
 
-def update_button_states(view, rsvps_list: list, event_conf: dict, active_set: dict, ui_status: Optional[str] = None):
+
+def update_button_states(
+    view,
+    rsvps_list: list,
+    event_conf: dict,
+    active_set: dict,
+    ui_status: str | None = None,
+    roster_data: ParticipantRosterData | None = None,
+):
     """Disables buttons if capacity limits are reached or if the event status is inactive."""
     status = ui_status or event_conf.get("status", "active")
-
-    all_buttons = []
-    for child in view.children:
-        if isinstance(child, discord.ui.Container):
-            for row in child.children:
-                if isinstance(row, discord.ui.ActionRow):
-                    for item in row.children:
-                        if isinstance(item, discord.ui.Button):
-                            all_buttons.append(item)
-                elif isinstance(row, discord.ui.Button):
-                    all_buttons.append(row)
-        elif isinstance(child, discord.ui.ActionRow):
-            for item in child.children:
-                if isinstance(item, discord.ui.Button):
-                    all_buttons.append(item)
-        elif isinstance(child, discord.ui.Button):
-            all_buttons.append(child)
+    all_buttons = iter_view_buttons(view)
 
     if status in (EventStatus.CANCELLED, EventStatus.POSTPONED, EventStatus.DELETED, EventStatus.LOBBY_EXPIRED, EventStatus.CLOSED):
         for btn in all_buttons:
             allowed_prefix = ("edit_", "delete_", "calendar_", "resched_")
             if status == EventStatus.POSTPONED:
                 allowed_prefix += ("cancel_",)
-            if not btn.custom_id.startswith(allowed_prefix):
+            if not (btn.custom_id or "").startswith(allowed_prefix):
                 btn.disabled = True
         return
 
@@ -367,8 +357,8 @@ def update_button_states(view, rsvps_list: list, event_conf: dict, active_set: d
                 btn.disabled = False
         return
 
-    # Use ParticipantFormatter to compute capacity and status counts
-    roster_data = ParticipantFormatter.format_roster(active_set, rsvps_list, event_conf)
+    if roster_data is None:
+        roster_data = ParticipantFormatter.format_roster(active_set, rsvps_list, event_conf)
 
     for btn in all_buttons:
         if not btn.custom_id:
@@ -383,9 +373,12 @@ def update_button_states(view, rsvps_list: list, event_conf: dict, active_set: d
 
         btn.disabled = False
 
-        if role_id in roster_data.positive_statuses and roster_data.eff_event_cap > 0:
-            if roster_data.total_positive_count >= roster_data.eff_event_cap:
-                btn.disabled = True
+        if (
+            role_id in roster_data.positive_statuses
+            and roster_data.eff_event_cap > 0
+            and roster_data.total_positive_count >= roster_data.eff_event_cap
+        ):
+            btn.disabled = True
 
         role_limit = roster_data.role_limits.get(role_id)
         if role_limit is None:

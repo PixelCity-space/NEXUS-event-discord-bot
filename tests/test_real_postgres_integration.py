@@ -1,22 +1,32 @@
 import asyncio
-from contextlib import asynccontextmanager
 import os
 import time
-from typing import Optional
+from contextlib import asynccontextmanager
+
 import asyncpg
 import pytest
+
+import database
 from database.connection import DatabaseManager, create_pool
 from database.repositories import (
-    events as event_repo,
-    rsvps as rsvp_repo,
     emojis as emoji_repo,
+)
+from database.repositories import (
+    events as event_repo,
+)
+from database.repositories import (
     reminders as reminder_repo,
+)
+from database.repositories import (
+    rsvps as rsvp_repo,
+)
+from database.repositories import (
     settings as settings_repo,
 )
 from utils.enums import EventStatus
 
 
-def get_real_postgres_uri() -> Optional[str]:
+def get_real_postgres_uri() -> str | None:
     """Retrieves the PostgreSQL URI from test environment variables."""
     return os.getenv("TEST_DATABASE_URL") or os.getenv("POSTGRES_TEST_URI") or os.getenv("DATABASE_URL")
 
@@ -54,7 +64,6 @@ async def real_db_context():
     await manager.run_migrations()
 
     # Patch global database manager for repository calls
-    import database
     orig_manager = database.db_manager
     database.db_manager = manager
 
@@ -78,8 +87,7 @@ async def real_db_context():
 @pytest.mark.asyncio
 async def test_real_postgres_migrations_and_schema():
     """Verifies that all migrations (001, 002) applied successfully with valid schema."""
-    async with real_db_context() as real_db_manager:
-        async with real_db_manager.acquire() as conn:
+    async with real_db_context() as real_db_manager, real_db_manager.acquire() as conn:
             # 1. Verify schema_migrations
             rows = await conn.fetch("SELECT version, name FROM schema_migrations ORDER BY version ASC")
             versions = [r["version"] for r in rows]
@@ -114,22 +122,26 @@ async def test_real_postgres_cascade_foreign_keys():
         guild_id = "999999999"
 
         # 1. Create active event
-        await event_repo.create_active_event({
-            "event_id": event_id,
-            "guild_id": guild_id,
-            "title": "Postgres Real Cascade Test",
-            "status": EventStatus.ACTIVE.value,
-            "start_time": time.time() + 3600,
-            "max_accepted": 5,
-            "reminder_type": "dm",
-        })
+        await event_repo.create_active_event(
+            guild_id=guild_id,
+            event_id=event_id,
+            config_name="manual",
+            channel_id=123456,
+            start_time=time.time() + 3600,
+            data={
+                "title": "Postgres Real Cascade Test",
+                "status": EventStatus.ACTIVE.value,
+                "max_accepted": 5,
+                "reminder_type": "dm",
+            },
+        )
 
         # 2. Add RSVP and Reminders
         await rsvp_repo.join_or_update_rsvp_atomic(
             event_id=event_id,
             user_id=111111,
-            requested_status="accepted",
-            now=time.time(),
+            status="accepted",
+            positive_statuses=["accepted"],
             max_accepted=5,
         )
 
@@ -168,33 +180,36 @@ async def test_real_postgres_atomic_rsvp_for_update_concurrency():
         max_cap = 3
 
         # Create event with capacity 3
-        await event_repo.create_active_event({
-            "event_id": event_id,
-            "guild_id": guild_id,
-            "title": "Postgres Concurrency Test",
-            "status": EventStatus.ACTIVE.value,
-            "start_time": time.time() + 7200,
-            "max_accepted": max_cap,
-        })
+        await event_repo.create_active_event(
+            guild_id=guild_id,
+            event_id=event_id,
+            config_name="manual",
+            channel_id=123456,
+            start_time=time.time() + 7200,
+            data={
+                "title": "Postgres Concurrency Test",
+                "status": EventStatus.ACTIVE.value,
+                "max_accepted": max_cap,
+            },
+        )
 
         # Spawn 6 concurrent RSVP requests for 3 slots
-        now = time.time()
         user_ids = [200001, 200002, 200003, 200004, 200005, 200006]
 
         async def _join(uid: int):
             return await rsvp_repo.join_or_update_rsvp_atomic(
                 event_id=event_id,
                 user_id=uid,
-                requested_status="accepted",
-                now=now,
+                status="accepted",
+                positive_statuses=["accepted"],
                 max_accepted=max_cap,
             )
 
         results = await asyncio.gather(*[_join(uid) for uid in user_ids])
 
         # Count final statuses from results
-        accepted_results = [r for r in results if r["final_status"] == "accepted"]
-        waiting_results = [r for r in results if r["final_status"] == "wait_accepted"]
+        accepted_results = [r for r in results if r.get("target_status") == "accepted"]
+        waiting_results = [r for r in results if r.get("target_status") == "wait_accepted"]
 
         # Verify exact capacity enforcement
         assert len(accepted_results) == 3
@@ -202,8 +217,8 @@ async def test_real_postgres_atomic_rsvp_for_update_concurrency():
 
         # Verify directly from database table
         rsvps = await rsvp_repo.get_rsvps(event_id)
-        db_accepted = [u for u, s in rsvps.items() if s == "accepted"]
-        db_waiting = [u for u, s in rsvps.items() if s == "wait_accepted"]
+        db_accepted = [r["user_id"] for r in rsvps if r["status"] == "accepted"]
+        db_waiting = [r["user_id"] for r in rsvps if r["status"] == "wait_accepted"]
 
         assert len(db_accepted) == 3
         assert len(db_waiting) == 3
@@ -236,7 +251,7 @@ async def test_real_postgres_jsonb_emoji_and_settings():
         assert matching["data"]["tank"]["emoji"] == "🛡️"
 
         # Verify settings repository
-        await settings_repo.set_guild_setting("999999999", "theme_color", "#ffaa00")
+        await settings_repo.save_guild_setting("999999999", "theme_color", "#ffaa00")
         val = await settings_repo.get_guild_setting("999999999", "theme_color", default="default")
         assert val == "#ffaa00"
 

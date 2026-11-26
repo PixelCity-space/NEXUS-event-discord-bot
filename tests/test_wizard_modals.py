@@ -46,6 +46,8 @@ def mock_interaction():
 @pytest.mark.asyncio
 async def test_single_event_modal(mock_view, mock_interaction):
     modal = SingleEventModal(mock_view)
+    assert modal.start_input is not None
+    assert modal.end_input is not None
     modal.title_input._value = "Epic Raid"
     modal.desc_input._value = "Raid description"
     modal.start_input._value = "2026-11-20 20:00"
@@ -62,6 +64,7 @@ async def test_single_event_modal(mock_view, mock_interaction):
 async def test_single_event_modal_lobby(mock_view, mock_interaction):
     mock_view.wizard_type = "lobby"
     modal = SingleEventModal(mock_view)
+    assert modal.max_acc_input is not None
     modal.title_input._value = "Fast Match"
     modal.max_acc_input._value = "5"
 
@@ -84,6 +87,7 @@ async def test_step1_modal_series(mock_view, mock_interaction):
 async def test_timing_and_step_modals(mock_view, mock_interaction):
     # 1. SingleEventSupplementaryModal
     supp = SingleEventSupplementaryModal(mock_view)
+    assert supp.max_acc_input is not None
     supp.max_acc_input._value = "10"
     supp.timezone_input._value = "UTC"
     supp.ping_input._value = "<@&33333>"

@@ -272,7 +272,7 @@ def test_card_builder_image_persistence_per_event(base_active_set):
             if isinstance(item, discord.ui.MediaGallery):
                 media = item.items[0].media
                 return getattr(media, "url", str(media))
-            elif isinstance(item, discord.ui.Thumbnail):
+            if isinstance(item, discord.ui.Thumbnail):
                 media = item.media
                 return getattr(media, "url", str(media))
         return None

@@ -1,18 +1,29 @@
-from typing import Any, Optional
+from typing import Any
+
 import discord
 from discord import ui
-from ..state import WizardState
-from ..actions import process_save_preview, process_publish
+
+from utils.view_registry import register_view
+
+from ..actions import process_publish, process_save_preview
 from ..sections import (
+    build_actions_section,
+    build_emoji_set_section,
     build_header_section,
-    build_steps_row,
+    build_notifications_section,
     build_recurrence_section,
     build_settings_section,
-    build_notifications_section,
-    build_emoji_set_section,
-    build_actions_section,
+    build_steps_row,
+)
+from ..state import WizardState
+from ..ui_options import (
+    build_icon_set_options,
+    build_recurrence_options,
+    format_wizard_status_text,
 )
 
+
+@register_view("event_wizard")
 class EventWizardView(ui.LayoutView):
     """Main wizard controller view using Discord Components V2 architecture."""
 
@@ -20,11 +31,11 @@ class EventWizardView(ui.LayoutView):
         self,
         bot: discord.Client,
         creator_id: int,
-        existing_data: Optional[dict[str, Any]] = None,
+        existing_data: dict[str, Any] | None = None,
         is_edit: bool = False,
-        guild_id: Optional[int] = None,
-        bulk_ids: Optional[list[str]] = None,
-        wizard_type: Optional[str] = None,
+        guild_id: int | None = None,
+        bulk_ids: list[str] | None = None,
+        wizard_type: str | None = None,
         show_advanced: bool = False,
         show_reminder: bool = False,
         show_recurrence: bool = False,
@@ -36,7 +47,6 @@ class EventWizardView(ui.LayoutView):
         self.is_edit = is_edit
         self.bulk_ids = bulk_ids
 
-        # Form state manager
         self.state = WizardState(
             bot=bot,
             creator_id=creator_id,
@@ -47,10 +57,11 @@ class EventWizardView(ui.LayoutView):
             wizard_type=wizard_type,
         )
 
-        # UI toggle states
         self.show_advanced = show_advanced
         self.show_reminder = show_reminder
         self.show_recurrence = show_recurrence
+        self.icon_set_options: list[discord.SelectOption] = []
+        self.recurrence_options: list[discord.SelectOption] = []
 
     @property
     def data(self) -> dict[str, Any]:
@@ -92,27 +103,25 @@ class EventWizardView(ui.LayoutView):
     def chan_warning(self, value: str) -> None:
         self.state.chan_warning = value
 
-    @property
-    def icon_set_options(self) -> list[discord.SelectOption]:
-        return self.state.icon_set_options
-
-    @icon_set_options.setter
-    def icon_set_options(self, value: list[discord.SelectOption]) -> None:
-        self.state.icon_set_options = value
-
-    @property
-    def recurrence_options(self) -> list[discord.SelectOption]:
-        return self.state.recurrence_options
-
-    @recurrence_options.setter
-    def recurrence_options(self, value: list[discord.SelectOption]) -> None:
-        self.state.recurrence_options = value
-
     def get_status_text(self) -> str:
-        return self.state.get_status_text()
+        return format_wizard_status_text(
+            guild_id=self.guild_id,
+            wizard_type=self.wizard_type,
+            steps_completed=self.steps_completed,
+            data=self.data,
+        )
 
     async def refresh_ui_data(self) -> None:
         await self.state.load_defaults()
+        self.icon_set_options = build_icon_set_options(
+            guild_id=self.guild_id,
+            current_set=self.data.get("icon_set", "standard"),
+            db_sets=self.state.custom_emoji_sets,
+        )
+        self.recurrence_options = build_recurrence_options(
+            guild_id=self.guild_id,
+            current_rec=self.data.get("recurrence_type", "none"),
+        )
 
     async def save_to_draft(self) -> None:
         await self.state.save_to_draft()
@@ -141,7 +150,6 @@ class EventWizardView(ui.LayoutView):
         view.clear_items()
         await view.refresh_ui_data()
 
-        # Build UI layout components from modular sections
         container_items: list[ui.Item] = []
         container_items.extend(build_header_section(view))
         container_items.append(build_steps_row(view))

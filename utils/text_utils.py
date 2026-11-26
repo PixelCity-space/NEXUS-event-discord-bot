@@ -2,6 +2,7 @@ import re
 import unicodedata
 from typing import Any
 
+
 def slugify(text: Any, separator: str = "_") -> str:
     """
     Converts text to a safe lowercase ASCII slug, removing accents and non-alphanumeric characters,

@@ -1,10 +1,13 @@
-import io
 import csv
-import time
 import datetime
-from typing import Any, Optional
+import io
+import time
+from typing import Any
+
 import discord
+
 from utils.calendar_utils import generate_ics_batch
+
 
 def generate_events_csv(events: list[dict[str, Any]]) -> str:
     """Converts guild event records into a formatted CSV string."""
@@ -47,10 +50,10 @@ def generate_rsvps_csv(rsvps: list[dict[str, Any]]) -> str:
 
 def create_csv_discord_file(csv_text: str, filename: str) -> discord.File:
     """Packages a CSV string into a discord.File object ready for upload."""
-    buffer = io.StringIO(csv_text)
+    buffer = io.BytesIO(csv_text.encode("utf-8"))
     return discord.File(buffer, filename=filename)
 
-def generate_future_events_ics_file(events: list[dict[str, Any]], guild_id: str, horizon_seconds: int = 86400) -> Optional[discord.File]:
+def generate_future_events_ics_file(events: list[dict[str, Any]], guild_id: int | str | None, horizon_seconds: int = 86400) -> discord.File | None:
     """Filters future events and generates a downloadable .ics calendar file."""
     now = time.time()
     future_events = [e for e in events if (e.get("start_time") or 0) > (now - horizon_seconds)]

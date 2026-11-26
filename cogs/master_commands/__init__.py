@@ -3,8 +3,9 @@ Master Commands package for Nexus bot containing owner-only hub and bot maintena
 """
 
 from .cog import MasterCommands
-from .views import MasterPresenceView, PresenceEditView
 from .modals import PresenceConfigModal, StatusModal
+from .views import MasterPresenceView, PresenceEditView
+
 
 async def setup(bot):
     """Extension entry point for Discord.py."""

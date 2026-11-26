@@ -1,7 +1,9 @@
 import discord
 from discord import ui
-from utils.i18n import t
+
 from utils.extra_data import parse_extra_data
+from utils.i18n import t
+
 
 class NotificationSettingsModal(ui.Modal):
     """Modal for configuring custom promotion messages upon promotion from waiting list."""

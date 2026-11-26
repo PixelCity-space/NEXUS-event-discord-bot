@@ -1,15 +1,18 @@
-from typing import Any, Optional
 import datetime
-from dateutil.relativedelta import relativedelta, MO, TU, WE, TH, FR, SA, SU
+from typing import Any
+
 from dateutil import tz as dttz
-from utils.offset_parse import parse_offset
+from dateutil.relativedelta import FR, MO, SA, SU, TH, TU, WE, relativedelta
+
 from utils.enums import EventStatus
 from utils.extra_data import parse_extra_data
+from utils.offset_parse import parse_offset
+
 
 def compute_next_occurrence(
     current_start_ts: float,
     event_conf: dict[str, Any],
-) -> Optional[float]:
+) -> float | None:
     """
     Calculates the next start timestamp for recurring events (daily, weekly, custom days, relative, etc.).
     Returns None if recurrence rule cannot be computed or is 'once'.
@@ -100,11 +103,11 @@ def compute_next_occurrence(
 
 def compute_repost_time(
     start_ts: float,
-    end_ts: Optional[float],
+    end_ts: float | None,
     trigger: str,
     offset_str: str,
     event_conf: dict[str, Any],
-) -> Optional[float]:
+) -> float | None:
     """
     Computes the exact timestamp when a recurring event should be reposted to the channel.
     """
@@ -116,17 +119,17 @@ def compute_repost_time(
         if next_start is None:
             return None
         return next_start - offset_seconds
-    elif trigger == "after_end":
+    if trigger == "after_end":
         base_ts = end_ts if end_ts is not None else start_ts
         return base_ts + offset_seconds
-    else:  # after_start or default
-        return start_ts + offset_seconds
+    # after_start or default
+    return start_ts + offset_seconds
 
 def evaluate_repost_readiness(
     db_event: dict[str, Any],
     event_conf: dict[str, Any],
     now: float,
-) -> tuple[bool, Optional[float], Optional[str]]:
+) -> tuple[bool, float | None, str | None]:
     """
     Evaluates whether a recurring event is ready to spawn its next occurrence.
     Returns: (is_ready, next_start_timestamp, terminal_status_if_ended)
@@ -213,6 +216,4 @@ def is_lobby_expired(
     if db_event.get("start_time"):
         return False
     exp = db_event.get("lobby_expires_at")
-    if exp is None or now <= float(exp):
-        return False
-    return True
+    return not (exp is None or now <= float(exp))

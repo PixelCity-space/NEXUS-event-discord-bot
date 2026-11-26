@@ -1,8 +1,11 @@
 import discord
 from discord import ui
-from utils.i18n import t
+
 from utils.emoji_utils import make_select_option
+from utils.i18n import t
+
 from .steps import create_step2_button
+
 
 def build_recurrence_section(view) -> list[ui.Item]:
     """Builds the recurrence settings accordion for recurring series."""
@@ -17,10 +20,10 @@ def build_recurrence_section(view) -> list[ui.Item]:
 
     # Recurrence Type Select
     sel_rec = ui.Select(placeholder=t("SEL_REC_TYPE", guild_id=view.guild_id), options=view.recurrence_options)
-    async def rec_cb(it: discord.Interaction):
+    async def rec_cb(interaction: discord.Interaction):
         view.data["recurrence_type"] = sel_rec.values[0]
         await view.save_to_draft()
-        await view.refresh_message(it)
+        await view.refresh_message(interaction)
     sel_rec.callback = rec_cb
     items.append(ui.ActionRow(sel_rec))
 
@@ -32,11 +35,11 @@ def build_recurrence_section(view) -> list[ui.Item]:
         make_select_option(label=t("SEL_TRIG_AFTER_END", guild_id=view.guild_id), value="after_end", default=(cur_trig == "after_end")),
     ]
     sel_trig = ui.Select(placeholder=t("SEL_TRIG_TYPE", guild_id=view.guild_id), options=trig_opts)
-    async def trig_cb(it: discord.Interaction):
-        await it.response.defer()
+    async def trig_cb(interaction: discord.Interaction):
+        await interaction.response.defer()
         view.data["repost_trigger"] = sel_trig.values[0]
         await view.save_to_draft()
-        await view.refresh_message(it)
+        await view.refresh_message(interaction)
     sel_trig.callback = trig_cb
 
     items.append(ui.TextDisplay(t("LBL_CHOOSE_REPOST_TIME", guild_id=view.guild_id)))
@@ -55,11 +58,11 @@ def build_recurrence_section(view) -> list[ui.Item]:
             discord.SelectOption(label=t("DAY_SUN", guild_id=view.guild_id), value="sunday", default=("sunday" in cust_days))
         ]
         cust_sel = ui.Select(placeholder=t("SEL_CUSTOM_DAYS", guild_id=view.guild_id), options=day_opts, min_values=1, max_values=7)
-        async def cust_cb(it: discord.Interaction):
-            await it.response.defer()
+        async def cust_cb(interaction: discord.Interaction):
+            await interaction.response.defer()
             view.data["custom_days"] = cust_sel.values
             await view.save_to_draft()
-            await view.refresh_message(it)
+            await view.refresh_message(interaction)
         cust_sel.callback = cust_cb
         items.append(ui.TextDisplay(t("LBL_CHOOSE_CUSTOM_DAYS", guild_id=view.guild_id)))
         items.append(ui.ActionRow(cust_sel))
@@ -82,11 +85,11 @@ def build_recurrence_section(view) -> list[ui.Item]:
             discord.SelectOption(label=t("DAY_SUN", guild_id=view.guild_id), value="day_sunday", default=("day_sunday" in rel_combo))
         ]
         rel_sel = ui.Select(placeholder=t("SEL_REL_COMBO", guild_id=view.guild_id), options=rel_opts, min_values=1, max_values=2)
-        async def rel_cb(it: discord.Interaction):
-            await it.response.defer()
+        async def rel_cb(interaction: discord.Interaction):
+            await interaction.response.defer()
             view.data["relative_combo"] = rel_sel.values
             await view.save_to_draft()
-            await view.refresh_message(it)
+            await view.refresh_message(interaction)
         rel_sel.callback = rel_cb
         items.append(ui.TextDisplay(t("LBL_CHOOSE_REL_COMBO", guild_id=view.guild_id)))
         items.append(ui.ActionRow(rel_sel))

@@ -5,7 +5,7 @@ import pytest
 
 from cogs.attendance.cogs.attendance_cog import AttendanceCog
 from cogs.attendance.views.attendance_view import AttendanceView
-from database.repositories.rsvps import (
+from database.repositories.attendance import (
     get_event_reliability_audit,
     get_guild_reliability_stats,
 )
@@ -28,17 +28,19 @@ async def test_integration_attendance_cog_manage_success_flow():
         {"user_id": 102, "status": "i_m_coming", "attendance": "no_show"},
     ]
 
-    with patch("cogs.attendance.cogs.attendance_cog.is_admin", new_callable=AsyncMock, return_value=True):
-        with patch("database.get_active_event", new_callable=AsyncMock, return_value=db_event):
-            with patch("cogs.attendance.cogs.attendance_cog.get_eligible_attendance_participants", new_callable=AsyncMock, return_value=eligible):
-                with patch.object(AttendanceView, "build", new_callable=AsyncMock) as mock_build:
-                    await cog.manage_attendance.callback(cog, interaction, event_id="EVT-ATT-1")
-                    interaction.response.defer.assert_called_once_with(ephemeral=True)
-                    mock_build.assert_called_once()
-                    interaction.followup.send.assert_called_once()
-                    call_kwargs = interaction.followup.send.call_args.kwargs
-                    assert "view" in call_kwargs
-                    assert isinstance(call_kwargs["view"], AttendanceView)
+    with (
+        patch("cogs.attendance.cogs.attendance_cog.is_admin", new_callable=AsyncMock, return_value=True),
+        patch("database.get_active_event", new_callable=AsyncMock, return_value=db_event),
+        patch("cogs.attendance.cogs.attendance_cog.get_eligible_attendance_participants", new_callable=AsyncMock, return_value=eligible),
+        patch.object(AttendanceView, "build", new_callable=AsyncMock) as mock_build,
+    ):
+        await cog.manage_attendance.callback(cog, interaction, event_id="EVT-ATT-1")
+        interaction.response.defer.assert_called_once_with(ephemeral=True)
+        mock_build.assert_called_once()
+        interaction.followup.send.assert_called_once()
+        call_kwargs = interaction.followup.send.call_args.kwargs
+        assert "view" in call_kwargs
+        assert isinstance(call_kwargs["view"], AttendanceView)
 
 @pytest.mark.asyncio
 async def test_integration_attendance_cog_rejection_flows():
@@ -62,13 +64,15 @@ async def test_integration_attendance_cog_rejection_flows():
     int_not_found.response.defer = AsyncMock()
     int_not_found.followup.send = AsyncMock()
 
-    with patch("cogs.attendance.cogs.attendance_cog.is_admin", new_callable=AsyncMock, return_value=True):
-        with patch("database.get_active_event", new_callable=AsyncMock, return_value=None):
-            mock_pool = MagicMock()
-            mock_pool.fetchrow = AsyncMock(return_value=None)
-            with patch("database.get_pool", return_value=mock_pool):
-                await cog.manage_attendance.callback(cog, int_not_found, event_id="INVALID")
-                int_not_found.followup.send.assert_called_once()
+    mock_pool = MagicMock()
+    mock_pool.fetchrow = AsyncMock(return_value=None)
+    with (
+        patch("cogs.attendance.cogs.attendance_cog.is_admin", new_callable=AsyncMock, return_value=True),
+        patch("database.get_active_event", new_callable=AsyncMock, return_value=None),
+        patch("database.get_pool", return_value=mock_pool),
+    ):
+        await cog.manage_attendance.callback(cog, int_not_found, event_id="INVALID")
+        int_not_found.followup.send.assert_called_once()
 
     # 3. No eligible RSVPs
     int_no_rsvps = MagicMock(spec=discord.Interaction)
@@ -77,11 +81,13 @@ async def test_integration_attendance_cog_rejection_flows():
     int_no_rsvps.followup.send = AsyncMock()
 
     db_event = {"event_id": "EVT-EMPTY", "icon_set": "standard", "title": "Empty Event"}
-    with patch("cogs.attendance.cogs.attendance_cog.is_admin", new_callable=AsyncMock, return_value=True):
-        with patch("database.get_active_event", new_callable=AsyncMock, return_value=db_event):
-            with patch("cogs.attendance.cogs.attendance_cog.get_eligible_attendance_participants", new_callable=AsyncMock, return_value=[]):
-                await cog.manage_attendance.callback(cog, int_no_rsvps, event_id="EVT-EMPTY")
-                int_no_rsvps.followup.send.assert_called_once()
+    with (
+        patch("cogs.attendance.cogs.attendance_cog.is_admin", new_callable=AsyncMock, return_value=True),
+        patch("database.get_active_event", new_callable=AsyncMock, return_value=db_event),
+        patch("cogs.attendance.cogs.attendance_cog.get_eligible_attendance_participants", new_callable=AsyncMock, return_value=[]),
+    ):
+        await cog.manage_attendance.callback(cog, int_no_rsvps, event_id="EVT-EMPTY")
+        int_no_rsvps.followup.send.assert_called_once()
 
 @pytest.mark.asyncio
 async def test_integration_attendance_view_build_and_toggle_callback():
@@ -107,22 +113,25 @@ async def test_integration_attendance_view_build_and_toggle_callback():
         click_interaction.response.is_done.return_value = True
         click_interaction.edit_original_response = AsyncMock()
 
-        with patch("cogs.attendance.views.attendance_view.toggle_user_attendance", new_callable=AsyncMock, return_value="no_show") as mock_toggle:
-            with patch.object(AttendanceView, "build", new_callable=AsyncMock):
-                # Trigger the callback attached to User 101's toggle
-                # Find container and section button
-                container = view.children[0]
-                toggle_btn = None
-                for item in container.children:
-                    if isinstance(item, discord.ui.Section):
-                        toggle_btn = item.accessory
-                        break
+        with (
+            patch("cogs.attendance.views.attendance_view.toggle_user_attendance", new_callable=AsyncMock, return_value="no_show") as mock_toggle,
+            patch.object(AttendanceView, "build", new_callable=AsyncMock),
+        ):
+            # Trigger the callback attached to User 101's toggle
+            # Find container and section button
+            container = view.children[0]
+            assert isinstance(container, discord.ui.Container)
+            toggle_btn = None
+            for item in container.children:
+                if isinstance(item, discord.ui.Section):
+                    toggle_btn = item.accessory
+                    break
 
-                assert toggle_btn is not None
-                await toggle_btn.callback(click_interaction)
-                mock_toggle.assert_called_once_with("EVT-100", "101", "present")
-                assert participants[0]["attendance"] == "no_show"
-                click_interaction.edit_original_response.assert_called_once()
+            assert isinstance(toggle_btn, discord.ui.Button)
+            await toggle_btn.callback(click_interaction)
+            mock_toggle.assert_called_once_with("EVT-100", "101", "present")
+            assert participants[0]["attendance"] == "no_show"
+            click_interaction.edit_original_response.assert_called_once()
 
 @pytest.mark.asyncio
 async def test_integration_attendance_view_pagination():
@@ -139,6 +148,7 @@ async def test_integration_attendance_view_pagination():
 
         # Find navigation ActionRow
         container = view.children[0]
+        assert isinstance(container, discord.ui.Container)
         action_row = None
         for item in container.children:
             if isinstance(item, discord.ui.ActionRow):
@@ -147,6 +157,8 @@ async def test_integration_attendance_view_pagination():
 
         assert action_row is not None
         prev_btn, next_btn = action_row.children[0], action_row.children[1]
+        assert isinstance(prev_btn, discord.ui.Button)
+        assert isinstance(next_btn, discord.ui.Button)
 
         # Next page click
         nav_interaction = MagicMock(spec=discord.Interaction)
@@ -171,7 +183,7 @@ async def test_integration_guild_and_event_reliability_audit():
     ]
     mock_pool.fetch = AsyncMock(return_value=audit_rows)
 
-    with patch("database.repositories.rsvps.get_pool", return_value=mock_pool):
+    with patch("database.repositories.attendance.get_pool", return_value=mock_pool):
         # 1. Event reliability audit
         rows_event = await get_event_reliability_audit("EVT-100", "123456")
         assert len(rows_event) == 2

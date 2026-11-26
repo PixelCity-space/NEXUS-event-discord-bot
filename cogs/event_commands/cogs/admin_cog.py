@@ -1,12 +1,16 @@
+import contextlib
 import traceback
+
 import discord
-from discord.ext import commands
 from discord import app_commands, ui
+from discord.ext import commands
+
 import database
 from utils.auth import is_admin
-from utils.i18n import t, load_guild_translations, invalidate_guild_cache
-from utils.logger import log
 from utils.emoji_utils import make_button
+from utils.i18n import invalidate_guild_cache, load_guild_translations, t
+from utils.logger import log
+
 from ..views.audit import ReliabilityAuditView
 
 
@@ -41,7 +45,7 @@ class AdminCommands(commands.GroupCog, name="admin"):
         event_id="Check the reliability of all participants in a specific event",
         all_time="Show a global leaderboard of all users with no-shows in this guild"
     )
-    async def admin_check_noshow(self, interaction: discord.Interaction, event_id: str = None, all_time: bool = False):
+    async def admin_check_noshow(self, interaction: discord.Interaction, event_id: str | None = None, all_time: bool = False):
         await interaction.response.defer(ephemeral=True)
         log.info(f"[Audit Debug] START: event_id={event_id}, all_time={all_time}")
         
@@ -72,10 +76,8 @@ class AdminCommands(commands.GroupCog, name="admin"):
             await interaction.followup.send(view=view, ephemeral=True)
         except Exception as e:
             log.error(f"[Audit] Command Error: {e}\n{traceback.format_exc()}")
-            try:
+            with contextlib.suppress(Exception):
                 await interaction.followup.send(t('ERR_WIZARD_GENERAL', guild_id=guild_id).replace('{e}', str(e)), ephemeral=True)
-            except Exception:
-                pass
 
     @admin_check_noshow.autocomplete("event_id")
     async def check_noshow_autocomplete(self, interaction: discord.Interaction, current: str):
@@ -99,21 +101,22 @@ class AdminCommands(commands.GroupCog, name="admin"):
         confirm_btn = make_button(label=t("BTN_RESET_CONFIRM", guild_id=guild_id), style=discord.ButtonStyle.danger)
         cancel_btn = make_button(label=t("BTN_CANCEL", guild_id=guild_id), style=discord.ButtonStyle.secondary)
 
-        async def confirm_callback(it: discord.Interaction):
-            target_gid = it.guild.id if it.guild else target_gid_int
+        async def confirm_callback(cb_interaction: discord.Interaction):
+            target_gid = cb_interaction.guild.id if cb_interaction.guild else target_gid_int
             try:
                 await database.reset_guild_data(target_gid)
                 invalidate_guild_cache(target_gid)
-                await it.response.send_message(t("MSG_RESET_SUCCESS", guild_id=it.guild_id or guild_id), ephemeral=True)
+                await cb_interaction.response.send_message(t("MSG_RESET_SUCCESS", guild_id=cb_interaction.guild_id or guild_id), ephemeral=True)
             except Exception as e:
-                await it.response.send_message(f"{t('ERR_RESET_FAILED', guild_id=it.guild_id or guild_id)}: `{e}`", ephemeral=True)
+                await cb_interaction.response.send_message(f"{t('ERR_RESET_FAILED', guild_id=cb_interaction.guild_id or guild_id)}: `{e}`", ephemeral=True)
 
-        async def cancel_callback(it: discord.Interaction):
-            await it.response.send_message(t("MSG_RESET_CANCELLED", guild_id=it.guild_id or guild_id), ephemeral=True)
+        async def cancel_callback(cb_interaction: discord.Interaction):
+            await cb_interaction.response.send_message(t("MSG_RESET_CANCELLED", guild_id=cb_interaction.guild_id or guild_id), ephemeral=True)
 
         confirm_btn.callback = confirm_callback
         cancel_btn.callback = cancel_callback
         view.add_item(confirm_btn)
         view.add_item(cancel_btn)
         await interaction.response.send_message(t("MSG_RESET_WARNING", guild_id=guild_id), view=view, ephemeral=True)
+        return None
 

@@ -1,20 +1,24 @@
 import json
+
 import discord
 from discord import ui
+
 import database
 from utils.auth import is_admin
+from utils.emoji_utils import make_button, make_select_option, resolve_placeholders
 from utils.i18n import t
 from utils.logger import log
-from utils.emoji_utils import resolve_placeholders, make_button, make_select_option
-from .template_choice import TemplateChoiceView
+
+from ..modals.edit_set import EditEmojiSetModal
 from .confirm_delete import ConfirmDeleteView
 from .help import send_emoji_help
-from ..modals.edit_set import EditEmojiSetModal
+from .template_choice import TemplateChoiceView
+
 
 class EmojiWizardView(ui.LayoutView):
     """Main management console for emoji and role sets (Guild or Global)."""
     
-    def __init__(self, bot, guild_id: int, selected_set_id: str = None, is_global: bool = False):
+    def __init__(self, bot, guild_id: int | None, selected_set_id: str | None = None, is_global: bool = False):
         super().__init__(timeout=600)
         self.bot = bot
         self.guild_id = guild_id
@@ -24,7 +28,7 @@ class EmojiWizardView(ui.LayoutView):
     async def prepare(self):
         pass
 
-    async def refresh_message(self, interaction: discord.Interaction, status_msg: str = None):
+    async def refresh_message(self, interaction: discord.Interaction, status_msg: str | None = None):
         desc = t("EMOJI_WIZ_INIT_DESC", guild_id=self.guild_id)
         if self.is_global:
             desc = t("LBL_GLOBAL_EMOJI_DESC", guild_id=self.guild_id)
@@ -70,11 +74,12 @@ class EmojiWizardView(ui.LayoutView):
             options.append(make_select_option(label=t("LBL_NO_SETS", guild_id=self.guild_id), value="none"))
 
         set_select = ui.Select(placeholder=t("SEL_EMOJI_SET", guild_id=self.guild_id), options=options)
-        async def select_callback(it: discord.Interaction):
+        async def select_callback(interaction: discord.Interaction):
             if set_select.values[0] == "none":
-                return await it.response.defer()
+                await interaction.response.defer()
+                return
             new_view.selected_set_id = set_select.values[0]
-            await new_view.refresh_message(it)
+            await new_view.refresh_message(interaction)
         set_select.callback = select_callback
         
         row_select = ui.ActionRow(set_select)
@@ -119,6 +124,7 @@ class EmojiWizardView(ui.LayoutView):
             modal.title = t("MODAL_EMOJI_SET_CLONE", guild_id=new_view.guild_id)
             modal.is_clone = True
             await it.response.send_modal(modal)
+            return None
         clone_btn.callback = clone_cb
         
         edit_btn = make_button(label=t("BTN_EDIT", guild_id=self.guild_id), style=discord.ButtonStyle.secondary)
@@ -130,6 +136,7 @@ class EmojiWizardView(ui.LayoutView):
             if not curr:
                 return await it.response.send_message(t("ERR_NO_SET_FOUND", guild_id=new_view.guild_id), ephemeral=True)
             await it.response.send_modal(EditEmojiSetModal(new_view, curr))
+            return None
         edit_btn.callback = edit_cb
         
         del_btn = make_button(label=t("BTN_DELETE", guild_id=self.guild_id), style=discord.ButtonStyle.secondary)
@@ -145,6 +152,7 @@ class EmojiWizardView(ui.LayoutView):
             conf_view = ConfirmDeleteView(new_view, new_view.selected_set_id, curr["name"])
             await conf_view.build()
             await it.response.send_message(view=conf_view, ephemeral=True)
+            return None
         del_btn.callback = del_cb
         
         help_btn = make_button(label=t("BTN_HELP", guild_id=new_view.guild_id), style=discord.ButtonStyle.secondary)

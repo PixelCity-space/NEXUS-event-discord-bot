@@ -1,8 +1,11 @@
 import re
+
 import discord
 from discord import ui
+
 import database
 from utils.i18n import t
+
 
 class ReminderOffsetModal(ui.Modal):
     """Modal for multi-line reminder offset configurations within the wizard."""
@@ -34,7 +37,8 @@ class ReminderOffsetModal(ui.Modal):
             self.wizard_view.data["reminder_type"] = "none"
             self.wizard_view.data["reminder_offset"] = "" 
             await self.wizard_view.save_to_draft()
-            return await self.wizard_view.refresh_message(interaction)
+            await self.wizard_view.refresh_message(interaction)
+            return
 
         lines = [x.strip() for x in raw_val.splitlines() if x.strip()]
         
@@ -42,10 +46,11 @@ class ReminderOffsetModal(ui.Modal):
         valid_pattern = re.compile(r"^(\d+)([mhd])(?:,([^,]*))?(?:,(.*))?$", re.IGNORECASE)
         for line in lines:
             if not valid_pattern.match(line):
-                return await interaction.response.send_message(
+                await interaction.response.send_message(
                     t("ERR_INVALID_OFFSET_FORMAT", guild_id=self.wizard_view.guild_id),
                     ephemeral=True
                 )
+                return
         
         self.wizard_view.data["reminder_offsets"] = lines[: database.MAX_EVENT_REMINDERS]
         self.wizard_view.data["reminder_offset"] = lines[0] if lines else ""

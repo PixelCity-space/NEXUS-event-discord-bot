@@ -1,11 +1,14 @@
 import re
+
 import discord
-from discord import ui
 from dateutil import parser
+from discord import ui
+
 from database import DEFAULT_TIMEZONE
+from utils.extra_data import parse_extra_data
 from utils.i18n import t
 from utils.logger import log
-from utils.extra_data import parse_extra_data
+
 
 class SingleEventSupplementaryModal(ui.Modal):
     """Step 2 for Single / Lobby: timezone + channel + ping role + (lobby_expire_offset or max_accepted)."""
@@ -66,16 +69,19 @@ class SingleEventSupplementaryModal(ui.Modal):
         self.wizard_view.data["ping_role"] = int(self.ping_input.value) if str(self.ping_input.value).isdigit() else 0
         
         if self.is_lobby:
-            raw = str(self.lobby_expire_input.value).strip().lower() or "12h"
+            raw_expire = self.lobby_expire_input.value if self.lobby_expire_input is not None else ""
+            raw = str(raw_expire).strip().lower() or "12h"
             if not re.match(r"^(\d+)([mhd])$", raw):
-                return await interaction.response.send_message(
+                await interaction.response.send_message(
                     t("ERR_LOBBY_EXPIRE_OFFSET", guild_id=self.wizard_view.guild_id, e=raw),
                     ephemeral=True,
                 )
+                return
             self.wizard_view.data["lobby_expire_offset"] = raw
         else:
+            raw_max = self.max_acc_input.value if self.max_acc_input is not None else "0"
             self.wizard_view.data["max_accepted"] = (
-                int(self.max_acc_input.value) if str(self.max_acc_input.value).isdigit() else 0
+                int(raw_max) if str(raw_max).isdigit() else 0
             )
             if self.wizard_view.data["max_accepted"] == 0:
                 self.wizard_view.data["use_waiting_list"] = False

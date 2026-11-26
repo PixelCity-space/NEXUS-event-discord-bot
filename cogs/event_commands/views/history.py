@@ -1,13 +1,15 @@
 import discord
 from discord import ui
+
 from utils import emojis
-from utils.i18n import t
 from utils.emoji_utils import make_button
+from utils.i18n import t
+
 
 class EventHistoryView(ui.LayoutView):
     """View displaying paginated list of user's past event participation and attendance records."""
     
-    def __init__(self, bot, guild_id: int, user_id: int, events: list):
+    def __init__(self, bot, guild_id: int | None, user_id: int, events: list):
         super().__init__(timeout=300)
         self.bot = bot
         self.guild_id = guild_id
@@ -71,17 +73,17 @@ class EventHistoryView(ui.LayoutView):
         if len(self.events) > self.per_page:
             container_items.append(ui.Separator())
             prev_btn = make_button(label=emojis.BACK, style=discord.ButtonStyle.secondary, disabled=(self.page == 0))
-            async def prev_cb(it: discord.Interaction):
+            async def prev_cb(interaction: discord.Interaction):
                 self.page -= 1
                 await self.build()
-                await it.response.edit_message(view=self)
+                await interaction.response.edit_message(view=self)
             prev_btn.callback = prev_cb
-            
+
             next_btn = make_button(label=emojis.FORWARD, style=discord.ButtonStyle.secondary, disabled=(end >= len(self.events)))
-            async def next_cb(it: discord.Interaction):
+            async def next_cb(interaction: discord.Interaction):
                 self.page += 1
                 await self.build()
-                await it.response.edit_message(view=self)
+                await interaction.response.edit_message(view=self)
             next_btn.callback = next_cb
             
             container_items.append(ui.ActionRow(prev_btn, next_btn))

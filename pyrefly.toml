@@ -1,0 +1,4 @@
+preset = "basic"
+project-includes = ["**/*.py"]
+project-excludes = ["**/__pycache__", ".git", ".venv", "venv", "logs"]
+search-path = ["."]

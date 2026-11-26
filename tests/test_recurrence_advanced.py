@@ -15,6 +15,7 @@ def test_compute_next_occurrence_weekdays():
 
     conf = {"recurrence_type": "weekdays", "timezone": "UTC"}
     next_ts = compute_next_occurrence(fri_ts, conf)
+    assert next_ts is not None
     next_dt = datetime.datetime.fromtimestamp(next_ts, tz=datetime.timezone.utc)
 
     # Should be Monday 2026-06-08 (weekday 0)
@@ -29,6 +30,7 @@ def test_compute_next_occurrence_weekends():
 
     conf = {"recurrence_type": "weekends", "timezone": "UTC"}
     next_ts = compute_next_occurrence(sun_ts, conf)
+    assert next_ts is not None
     next_dt = datetime.datetime.fromtimestamp(next_ts, tz=datetime.timezone.utc)
 
     # Should be Saturday 2026-06-13 (weekday 5)
@@ -42,6 +44,7 @@ def test_compute_next_occurrence_monthly():
 
     conf = {"recurrence_type": "monthly", "timezone": "UTC"}
     next_ts = compute_next_occurrence(base_ts, conf)
+    assert next_ts is not None
     next_dt = datetime.datetime.fromtimestamp(next_ts, tz=datetime.timezone.utc)
 
     assert next_dt.month == 4
@@ -61,6 +64,7 @@ def test_compute_next_occurrence_relative():
         "timezone": "UTC",
     }
     next_ts = compute_next_occurrence(may_ts, first_mon_conf)
+    assert next_ts is not None
     next_dt = datetime.datetime.fromtimestamp(next_ts, tz=datetime.timezone.utc)
     assert next_dt.month == 6
     assert next_dt.day == 1
@@ -73,6 +77,7 @@ def test_compute_next_occurrence_relative():
         "timezone": "UTC",
     }
     next_fri_ts = compute_next_occurrence(may_ts, last_fri_conf)
+    assert next_fri_ts is not None
     next_fri_dt = datetime.datetime.fromtimestamp(next_fri_ts, tz=datetime.timezone.utc)
     assert next_fri_dt.month == 6
     assert next_fri_dt.day == 26

@@ -1,5 +1,6 @@
 from enum import Enum
 
+
 class EventStatus(str, Enum):
     """Event lifecycle status enumeration."""
     ACTIVE = "active"

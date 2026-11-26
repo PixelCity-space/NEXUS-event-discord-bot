@@ -1,13 +1,15 @@
 import time
+
 import discord
+
 import database
-from utils.emojis import PING
-from utils.emoji_utils import resolve_placeholders
-from utils.i18n import t
-from utils.logger import log
-from utils.text_utils import safe_format
-from utils.extra_data import parse_extra_data
 from services.notification_service import resolve_target_recipients, send_event_alert
+from utils.emoji_utils import resolve_placeholders
+from utils.emojis import PING
+from utils.extra_data import parse_extra_data
+from utils.i18n import t
+from utils.text_utils import safe_format
+
 
 async def send_lobby_fill_notifications(bot: discord.Client, db_event: dict, active_set: dict, guild_id_int: int) -> None:
     """Sends notification when a fill-to-start lobby reaches its required capacity."""
@@ -56,7 +58,7 @@ async def send_lobby_fill_notifications(bot: discord.Client, db_event: dict, act
         temp_role_id=db_event.get("temp_role_id"),
     )
 
-async def send_status_notification(bot: discord.Client, event_id: str, db_event: dict, status_name: str, guild_id: int) -> None:
+async def send_status_notification(bot: discord.Client, event_id: str, db_event: dict, status_name: str, guild_id: int | None) -> None:
     """Sends a broadcast in the channel and DMs participants about status changes."""
     rsvps = await database.get_rsvps(event_id)
     target_user_ids = resolve_target_recipients(
@@ -86,6 +88,7 @@ async def send_status_notification(bot: discord.Client, event_id: str, db_event:
     else:
         msg_body = f"Event ({title}) status updated: {status_name}"
 
+    content = ""
     if msg_body:
         msg_body = resolve_placeholders(msg_body)
         content = f"{ping_prefix}{msg_body}"
@@ -105,13 +108,22 @@ async def send_status_notification(bot: discord.Client, event_id: str, db_event:
         include_target_mentions=False,
     )
 
-async def notify_promotion(bot: discord.Client, interaction: discord.Interaction, event_id: str, event_conf: dict, user_id: int, opt: dict) -> None:
+async def notify_promotion(
+    bot: discord.Client,
+    interaction: discord.Interaction,
+    event_id: str,
+    event_conf: dict,
+    user_id: int,
+    opt: dict,
+    db_event: dict | None = None,
+) -> None:
     """Sends notification to a user and channel when promoted from waitlist to active."""
     notify_type = event_conf.get("notify_promotion", "none")
     if notify_type == "none":
         return
 
-    db_event = await database.get_active_event(event_id, interaction.guild_id)
+    if db_event is None:
+        db_event = await database.get_active_event(event_id, interaction.guild_id)
     if not db_event:
         return
 
@@ -138,17 +150,3 @@ async def notify_promotion(bot: discord.Client, interaction: discord.Interaction
         dm_content=msg,
         include_target_mentions=False,
     )
-
-    # Assign temp role if configured
-    if db_event.get("temp_role_id"):
-        guild = interaction.guild
-        if guild and guild.me.guild_permissions.manage_roles:
-            try:
-                member = guild.get_member(user_id) or await guild.fetch_member(user_id)
-                if member:
-                    role = guild.get_role(int(db_event["temp_role_id"]))
-                    if role and role not in member.roles:
-                        await member.add_roles(role, reason=f"Promoted to active: {event_id}")
-                        log.info(f"[Promotion] Added role {db_event['temp_role_id']} to {user_id} for event {event_id}")
-            except Exception as e:
-                log.error(f"[Promotion] Role management error: {e}")

@@ -1,24 +1,32 @@
-from typing import Any, Optional, Union
+import asyncio
+from typing import Any
+
 import discord
-from discord import app_commands
 from dateutil import parser, tz
+from discord import app_commands
+
 import database
 from database import DEFAULT_TIMEZONE
+from services.discord_resource_service import (
+    delete_event_temp_role,
+    resolve_discord_channel,
+)
 from utils.i18n import t
 from utils.logger import log
 
+
 async def resolve_target_events(
     event_id: str,
-    guild_id: Optional[int] = None,
-    occurrence: Optional[int] = None,
-) -> tuple[Optional[dict[str, Any]], list[dict[str, Any]], Optional[list[str]]]:
+    guild_id: int | None = None,
+    occurrence: int | None = None,
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]], list[str] | None]:
     """
     Resolves event records from an event_id or series:config_name specifier.
     Returns: (primary_event_dict, all_matched_events_list, bulk_ids_list_if_series_root)
     """
     matched_events: list[dict[str, Any]] = []
-    primary_event: Optional[dict[str, Any]] = None
-    bulk_ids: Optional[list[str]] = None
+    primary_event: dict[str, Any] | None = None
+    bulk_ids: list[str] | None = None
 
     if event_id.startswith("series:"):
         config_name = event_id.replace("series:", "")
@@ -41,7 +49,7 @@ async def resolve_target_events(
     return primary_event, matched_events, bulk_ids
 
 async def search_events_autocomplete(
-    guild_id: Optional[int],
+    guild_id: int | None,
     current: str,
 ) -> list[app_commands.Choice[str]]:
     """
@@ -85,60 +93,59 @@ async def search_events_autocomplete(
 async def remove_events_with_cleanup(
     bot: discord.Client,
     events: list[dict[str, Any]],
-    guild: Optional[discord.Guild] = None,
-    actor: Optional[Union[discord.User, discord.Member, str]] = None,
+    guild: discord.Guild | None = None,
+    actor: discord.User | discord.Member | str | None = None,
+    update_cards: bool = True,
 ) -> list[str]:
     """
     Deactivates card buttons in Discord channels, deletes temporary roles,
     and removes event records from the database.
     Returns list of removed event IDs.
     """
-    removed_ids: list[str] = []
+    sem = asyncio.Semaphore(4)
 
-    for ev in events:
+    async def _cleanup_one(ev: dict[str, Any]) -> str:
         eid = ev["event_id"]
         guild_id = ev.get("guild_id")
         resolved_guild = guild or (bot.get_guild(int(guild_id)) if guild_id else None)
 
-        # 1. Update Discord card to deleted state and disable buttons
-        msg_id = ev.get("message_id")
-        chan_id = ev.get("channel_id")
-        if msg_id and chan_id:
-            try:
-                channel = bot.get_channel(int(chan_id))
-                if not channel:
-                    channel = await bot.fetch_channel(int(chan_id))
-                if channel:
-                    msg = await channel.fetch_message(int(msg_id))
-                    if msg:
-                        try:
-                            view = discord.ui.View.from_message(msg)
-                            for child in view.children:
-                                child.disabled = True
-                            await msg.edit(view=view)
-                        except Exception:
-                            await msg.edit(view=None)
-            except Exception as e:
-                log.warning("[EventService] Could not update card for %s: %s", eid, e)
-
-        # 2. Temp role deletion
-        temp_role_id = ev.get("temp_role_id")
-        if temp_role_id and resolved_guild:
-            if resolved_guild.me.guild_permissions.manage_roles:
+        async with sem:
+            # 1. Update Discord card to deleted state and disable buttons
+            msg_id = ev.get("message_id")
+            chan_id = ev.get("channel_id")
+            if update_cards and msg_id and chan_id:
                 try:
-                    role = resolved_guild.get_role(int(temp_role_id))
-                    if role:
-                        reason = f"Event {eid} removed by {actor}" if actor else f"Event {eid} removed"
-                        await role.delete(reason=reason)
-                        log.info("[EventService] Deleted temp role %s for event %s", temp_role_id, eid)
+                    channel = await resolve_discord_channel(bot, chan_id)
+                    fetch_fn = getattr(channel, "fetch_message", None)
+                    if callable(fetch_fn):
+                        msg = await fetch_fn(int(msg_id))
+                        if msg:
+                            try:
+                                view = discord.ui.View.from_message(msg)
+                                for child in view.children:
+                                    if hasattr(child, "disabled"):
+                                        child_item: Any = child
+                                        child_item.disabled = True
+                                await msg.edit(view=view)
+                            except Exception:
+                                await msg.edit(view=None)
                 except Exception as e:
-                    log.error("[EventService] Failed to delete role %s: %s", temp_role_id, e)
+                    log.warning("[EventService] Could not update card for %s: %s", eid, e)
 
-        # 3. Database deletion
-        await database.delete_active_event(eid, guild_id)
-        removed_ids.append(eid)
+            # 2. Temp role deletion
+            temp_role_id = ev.get("temp_role_id")
+            if temp_role_id and resolved_guild:
+                reason = f"Event {eid} removed by {actor}" if actor else f"Event {eid} removed"
+                await delete_event_temp_role(resolved_guild, temp_role_id, eid, reason=reason)
 
-    return removed_ids
+            # 3. Database deletion
+            if guild_id is not None:
+                await database.delete_active_event(eid, guild_id)
+            else:
+                await database.delete_active_event(eid)
+            return eid
+
+    return list(await asyncio.gather(*(_cleanup_one(ev) for ev in events)))
 
 async def update_event_time_parsed(event_id: str, new_time_str: str) -> float:
     """Parses a time string using the bot's default timezone and updates the database."""

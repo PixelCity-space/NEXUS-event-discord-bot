@@ -1,11 +1,12 @@
 import logging
-from logging.handlers import RotatingFileHandler
 import os
+from logging.handlers import RotatingFileHandler
+
 
 class GuildLoggerAdapter(logging.LoggerAdapter):
     """Custom adapter to prefix logs with Guild ID context."""
     def process(self, msg, kwargs):
-        guild_id = kwargs.pop('guild_id', self.extra.get('guild_id'))
+        guild_id = kwargs.pop('guild_id', (self.extra or {}).get('guild_id'))
         prefix = f"[Guild: {guild_id}]" if guild_id else "[Global]"
         return f"{prefix} {msg}", kwargs
 

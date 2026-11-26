@@ -18,9 +18,11 @@ def bot_instance():
 
 @pytest.mark.asyncio
 async def test_main_init_database_missing_url(bot_instance):
-    with patch.dict(os.environ, {}, clear=True):
-        with pytest.raises(RuntimeError, match="DATABASE_URL is not set"):
-            await bot_instance._init_database()
+    with (
+        patch.dict(os.environ, {}, clear=True),
+        pytest.raises(RuntimeError, match="DATABASE_URL is not set"),
+    ):
+        await bot_instance._init_database()
 
 @pytest.mark.asyncio
 async def test_main_init_database_success_and_seeding(bot_instance):
@@ -45,10 +47,12 @@ async def test_main_init_database_success_and_seeding(bot_instance):
 
 @pytest.mark.asyncio
 async def test_main_init_database_exception_handling(bot_instance):
-    with patch.dict(os.environ, {"DATABASE_URL": "postgresql://invalid"}), \
-         patch("database.create_pool", side_effect=Exception("Connection refused")):
-        with pytest.raises(RuntimeError, match="Failed to initialize database"):
-            await bot_instance._init_database()
+    with (
+        patch.dict(os.environ, {"DATABASE_URL": "postgresql://invalid"}),
+        patch("database.create_pool", side_effect=Exception("Connection refused")),
+        pytest.raises(RuntimeError, match="Failed to initialize database"),
+    ):
+        await bot_instance._init_database()
 
 @pytest.mark.asyncio
 async def test_main_load_extensions(bot_instance):
